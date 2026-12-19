@@ -1,11 +1,12 @@
 // Sürümü her yayında artırın: eski önbellek temizlenir ve kullanıcıya "Güncelle" bildirimi çıkar.
-const CACHE = 'gano-v6';
+const CACHE = 'gano-v8';
 const ASSETS = [
   './',
   './index.html',
   './styles.css',
   './packages.js',
   './app.js',
+  './planner.js',
   './manifest.webmanifest',
   './icons/icon.svg',
   './icons/icon-192.png',

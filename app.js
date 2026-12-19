@@ -45,6 +45,7 @@ function defaultState() {
     version: DATA_VERSION,
     scale: DEFAULT_SCALE.map((s) => ({ ...s })),
     terms: {},
+    goal: { target: '' },
   };
 }
 
@@ -98,7 +99,9 @@ function normalizeState(raw) {
     scale.push({ id: 'FF', letter: 'FF', point: 0 });
   }
   if (!scale.length) scale = base.scale;
-  return { version: DATA_VERSION, scale, terms };
+  const target = Number(raw.goal?.target);
+  const goal = { target: target > 0 ? target : '' };
+  return { version: DATA_VERSION, scale, terms, goal };
 }
 
 function loadState() {
@@ -657,7 +660,7 @@ function backupPayload() {
   for (const [key, t] of Object.entries(state.terms)) {
     if (t.courses.length) terms[key] = { courses: t.courses.map(({ id, ...c }) => c) };
   }
-  return { app: 'gano-hesaplayici', v: DATA_VERSION, at: new Date().toISOString(), scale: state.scale, terms };
+  return { app: 'gano-hesaplayici', v: DATA_VERSION, at: new Date().toISOString(), scale: state.scale, terms, goal: state.goal };
 }
 
 const b64url = {

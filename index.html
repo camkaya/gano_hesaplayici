@@ -46,12 +46,39 @@
 
     <nav class="tabs" role="tablist">
       <button role="tab" class="tab active" data-tab="terms" aria-selected="true">Dönemler</button>
+      <button role="tab" class="tab" data-tab="goal" aria-selected="false">Hedef</button>
       <button role="tab" class="tab" data-tab="settings" aria-selected="false">Ayarlar</button>
     </nav>
 
     <section id="tab-terms" class="tab-panel" role="tabpanel">
       <div id="termList"></div>
       <datalist id="courseNames"></datalist>
+    </section>
+
+    <section id="tab-goal" class="tab-panel" role="tabpanel" hidden>
+      <div class="card">
+        <h2>Hedef asistanı</h2>
+        <p class="muted">Hedeflediğiniz GANO’ya ulaşmak için hangi notları almanız gerektiğini ve hangi dersleri yükseltirseniz ortalamanızın en çok artacağını hesaplar.</p>
+        <div class="goal-form">
+          <label class="field">
+            <span>Hedef GANO</span>
+            <input type="text" id="goalTarget" inputmode="decimal" placeholder="ör. 3,00" autocomplete="off">
+          </label>
+          <label class="field">
+            <span>Plan</span>
+            <select id="goalScope"></select>
+          </label>
+        </div>
+        <p class="muted small goal-now" id="goalNow"></p>
+      </div>
+
+      <div class="card" id="goalResult"></div>
+
+      <div class="card">
+        <h2>Not yükseltme önerileri</h2>
+        <p class="muted">GANO’nuza en çok katkı yapacak dersler, tekrar alıp en yüksek notu aldığınız varsayımıyla sıralanmıştır.</p>
+        <div id="goalRetakes"></div>
+      </div>
     </section>
 
     <section id="tab-settings" class="tab-panel" role="tabpanel" hidden>
@@ -176,5 +203,6 @@
 
   <script src="packages.js"></script>
   <script src="app.js"></script>
+  <script src="planner.js"></script>
 </body>
 </html>
