@@ -104,6 +104,8 @@ function normalizeState(raw) {
             }
             if (c.code) course.code = String(c.code).slice(0, 20); // paket dersleri (görünmez)
             if (c.elective) course.elective = true;
+            if (c.elective && c.taken) course.taken = true; // bu dönem alınan seçmeli
+            if (c.target) course.target = String(c.target); // Hedef sekmesinden aktarılan hedef not
             // Sürüm 4: AKTS eklendi; daha önce eklenen paket derslerinin AKTS'si paketten doldurulur
             if ((raw.version || 1) < 4 && c.akts == null) course.akts = packageEcts(course);
             return course;
@@ -215,12 +217,12 @@ function compute() {
     const courses = state.terms[t.key]?.courses || [];
     const entered = courses.filter((c) => (isPassFail(c) ? c.grade === PASS : smap.has(c.grade))).length;
     for (const c of courses) allCredits += Number(c.credit) > 0 ? Number(c.credit) : 0;
-    // Dönem AKTS'si: zorunlu dersler + notu girilmiş (alınmış) seçmeliler
+    // Dönem AKTS'si: zorunlu dersler + notu girilmiş ya da "Alıyorum" ile işaretlenmiş seçmeliler
     for (const c of courses) {
       const a = Number(c.akts);
       if (c.akts === '' || !(a >= 0)) continue;
       ectsKnown = true;
-      if (c.elective && !c.grade) openElectives++;
+      if (c.elective && !c.grade && !c.taken) openElectives++;
       else ects += a;
     }
     for (const c of courses) {
@@ -348,11 +350,18 @@ function gradeSelect(value, passFail = false) {
 }
 
 function courseRow(termKey, c) {
-  const row = el('div', { class: 'course' + (c.elective ? ' elective' : ''), 'data-id': c.id });
+  const target = c.target ? state.scale.find((g) => g.id === c.target) : null;
+  const row = el('div', { class: 'course' + (c.elective ? ' elective' : '') + (target ? ' has-target' : ''), 'data-id': c.id });
   row.append(
     el('div', { class: 'cell-name' }, [
       el('input', { type: 'text', 'data-f': 'name', value: c.name, placeholder: 'Ders adı', 'aria-label': 'Ders adı', list: 'courseNames', autocomplete: 'off' }),
-      c.elective ? el('span', { class: 'badge', text: 'Seçmeli' }) : null,
+      c.elective
+        ? el('label', { class: 'badge badge-pick' + (c.taken || c.grade ? ' on' : ''), title: 'Bu dönem aldığınız seçmeliyi işaretleyin' }, [
+            el('span', { text: 'Seçmeli' }),
+            el('input', { type: 'checkbox', 'data-f': 'taken', checked: !!(c.taken || c.grade), disabled: !!c.grade, 'aria-label': 'Bu seçmeliyi alıyorum' }),
+            el('span', { text: 'Alıyorum' }),
+          ])
+        : null,
     ]),
     el('label', { class: 'cell cell-credit' }, [
       el('span', { class: 'mini', text: UNIT }),
@@ -363,6 +372,7 @@ function courseRow(termKey, c) {
       el('input', { type: 'text', 'data-f': 'akts', value: c.akts === '' || c.akts == null ? '' : String(c.akts).replace('.', ','), placeholder: 'AKTS', inputmode: 'decimal', 'aria-label': 'AKTS' }),
     ]),
     el('label', { class: 'cell cell-grade' }, [el('span', { class: 'mini', text: 'Not' }), gradeSelect(c.grade, isPassFail(c))]),
+    el('span', { class: 'cell-target' }, target ? [el('span', { class: 'target-chip', title: 'Hedef sekmesinden aktarılan hedef not', text: `Hedef ${target.letter}` })] : []),
     trashButton('Dersi sil'),
     el('div', { class: 'note', hidden: true }),
   );
@@ -419,6 +429,9 @@ function renderTerms() {
 
     const courses = coursesOf(t.key);
     const box = $('.courses', node);
+    const hasTargets = courses.some((c) => c.target && state.scale.some((g) => g.id === c.target));
+    node.classList.toggle('has-targets', hasTargets);
+    $('.clear-targets', node).hidden = !hasTargets;
     if (courses.length) {
       for (const c of courses) box.append(courseRow(t.key, c));
     } else {
@@ -446,10 +459,10 @@ function refreshStats() {
     gpaEl.className = 'term-gpa ' + (s.gpa == null ? 'none' : gpaClass(s.gpa));
     gpaEl.title = 'Dönem ortalaması';
     renderTermEcts(node, s);
-    const ungraded = (state.terms[key]?.courses || []).filter((c) => c.elective && !c.grade).length;
+    const ungraded = (state.terms[key]?.courses || []).filter((c) => c.elective && !c.grade && !c.taken).length;
     const pruneBtn = $('.prune-electives', node);
     pruneBtn.hidden = !ungraded;
-    pruneBtn.textContent = `Notsuz seçmelileri kaldır (${ungraded})`;
+    pruneBtn.textContent = `Alınmayan seçmelileri kaldır (${ungraded})`;
 
     for (const row of node.querySelectorAll('.course')) {
       const note = $('.note', row);
@@ -496,7 +509,7 @@ function renderTermEcts(node, s) {
   const missing = fmtNum(TERM_ECTS - s.ects);
   note.hidden = false;
   note.textContent = s.openElectives
-    ? `Her yarıyıl ${TERM_ECTS} AKTS ders almanız gerekir. Bu dönem ${missing} AKTS daha seçmeli ders almalısınız; aldığınız seçmelilerin notunu girince sayılır.`
+    ? `Her yarıyıl ${TERM_ECTS} AKTS ders almanız gerekir. Bu dönem ${missing} AKTS daha seçmeli ders almalısınız; aldığınız seçmelileri “Alıyorum” ile işaretleyin.`
     : `Her yarıyıl ${TERM_ECTS} AKTS ders almanız gerekir. Bu dönemde ${missing} AKTS eksik.`;
 }
 
@@ -523,7 +536,7 @@ function setupTermEvents() {
 
     if (e.target.closest('.prune-electives')) {
       const before = coursesOf(key).slice();
-      state.terms[key].courses = before.filter((c) => !(c.elective && !c.grade));
+      state.terms[key].courses = before.filter((c) => !(c.elective && !c.grade && !c.taken));
       const n = before.length - state.terms[key].courses.length;
       save();
       renderTerms();
@@ -531,6 +544,22 @@ function setupTermEvents() {
         label: 'Geri al',
         run: () => {
           state.terms[key].courses = before;
+          save();
+          renderTerms();
+        },
+      });
+      return;
+    }
+
+    if (e.target.closest('.clear-targets')) {
+      const before = JSON.stringify(state.terms[key].courses);
+      for (const c of coursesOf(key)) delete c.target;
+      save();
+      renderTerms();
+      toast(`${TERM_BY_KEY[key].name} hedefleri kaldırıldı.`, {
+        label: 'Geri al',
+        run: () => {
+          state.terms[key].courses = JSON.parse(before);
           save();
           renderTerms();
         },
@@ -594,8 +623,23 @@ function setupTermEvents() {
       input.setCustomValidity(Number.isNaN(n) ? 'Geçerli bir sayı girin' : '');
       if (Number.isNaN(n)) return;
       c.akts = n;
+    } else if (f === 'taken') {
+      if (e.type !== 'change') return;
+      if (input.checked) c.taken = true;
+      else delete c.taken;
+      input.closest('.badge-pick').classList.toggle('on', input.checked);
     } else if (f === 'grade') {
       c.grade = input.value;
+      if (c.elective) {
+        // Notu girilen seçmeli alınmış sayılır
+        if (c.grade) c.taken = true;
+        const box = row.querySelector('[data-f="taken"]');
+        if (box) {
+          box.checked = !!c.taken;
+          box.disabled = !!c.grade;
+          box.closest('.badge-pick').classList.toggle('on', box.checked);
+        }
+      }
     } else if (f === 'name') {
       c.name = input.value;
       if (c.code && e.type === 'change') delete c.code; // adı değişen paket dersi artık serbest ders

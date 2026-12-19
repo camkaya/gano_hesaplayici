@@ -9,7 +9,6 @@
 
 const planner = {
   scope: null, // 'y3' gibi bir yarıyıl veya 'all'
-  include: new Map(), // ders id -> plana dahil mi (kullanıcı seçimi)
   retakes: new Set(), // yükseltilecek (tekrar alınacak) dersin id'si
   expected: new Map(), // plan satırı id -> beklenen not id
   retakeGrade: new Map(), // yükseltme önerisinde seçilen not (ders id -> not id)
@@ -54,7 +53,7 @@ function pendingCourses(scope) {
     for (const c of state.terms[t.key]?.courses || []) {
       const credit = Number(c.credit);
       if (!(credit > 0) || isPassFail(c) || smap.has(c.grade)) continue;
-      out.push({ id: c.id, key: repeatKey(c) || c.id, name: c.name || 'Adsız ders', term: t, credit, elective: !!c.elective, akts: aktsOf(c) });
+      out.push({ id: c.id, key: repeatKey(c) || c.id, name: c.name || 'Adsız ders', term: t, credit, elective: !!c.elective, taken: !!c.taken, akts: aktsOf(c) });
     }
   }
   return out;
@@ -77,7 +76,8 @@ function ectsOnlyCourses(scope) {
       const done = isPassFail(c) ? c.grade === PASS : smap.has(c.grade);
       return !counts && !done && aktsOf(c) != null;
     })
-    .map((c) => ({ id: c.id, key: repeatKey(c) || c.id, name: c.name || 'Adsız ders', term: TERM_BY_KEY[scope], credit: Number(c.credit) || 0, elective: !!c.elective, akts: aktsOf(c), ectsOnly: true }));
+    .map((c) => ({ id: c.id, key: repeatKey(c) || c.id, name: c.name || 'Adsız ders', term: TERM_BY_KEY[scope], credit: Number(c.credit) || 0, elective: !!c.elective, taken: !!c.taken, akts: aktsOf(c), ectsOnly: true }))
+    .filter(isIncluded);
 }
 
 /** Planlanan yarıyılın AKTS'si: notu girilmiş dersler + plandaki dersler + tekrar alınacak dersler. */
@@ -91,7 +91,7 @@ function planEcts(scope, items, extras) {
     known = true;
     if (isPassFail(c) ? c.grade === PASS : smap.has(c.grade)) ects += a;
   }
-  for (const i of [...items, ...extras.filter(isIncluded)]) {
+  for (const i of [...items, ...extras]) {
     if (i.akts == null) continue;
     known = true;
     ects += i.akts;
@@ -99,7 +99,7 @@ function planEcts(scope, items, extras) {
   return known ? ects : null;
 }
 
-function ectsStatus(scope, ects, offElectives) {
+function ectsStatus(scope, ects, openElectives) {
   const t = TERM_BY_KEY[scope];
   const full = ects >= TERM_ECTS;
   const missing = fmtNum(TERM_ECTS - ects);
@@ -108,7 +108,7 @@ function ectsStatus(scope, ects, offElectives) {
     el('span', {
       text: full
         ? `${t.name} için ${TERM_ECTS} AKTS kuralı sağlanıyor.`
-        : `Her yarıyıl ${TERM_ECTS} AKTS ders almanız gerekir. ${missing} AKTS eksik${offElectives ? '; aşağıdan seçmeli ders işaretleyin.' : '.'}`,
+        : `Her yarıyıl ${TERM_ECTS} AKTS ders almanız gerekir. ${missing} AKTS eksik${openElectives ? '. Aldığınız seçmelileri Dönemler sekmesinde “Alıyorum” ile işaretleyin.' : '.'}`,
     }),
   ]);
 }
@@ -154,7 +154,83 @@ function termLabel(t, extra) {
   ]);
 }
 
-const isIncluded = (p) => (planner.include.has(p.id) ? planner.include.get(p.id) : !p.elective);
+/** Plana giren dersler: zorunlular ve Dönemler sekmesinde "Alıyorum" ile işaretlenen seçmeliler */
+const isIncluded = (p) => !p.elective || p.taken;
+
+/** Hedef notların aktarılmasına engel olan durumlar (boşsa aktarılabilir) */
+function transferBlockers(scope, ects) {
+  const t = TERM_BY_KEY[scope];
+  const smap = scaleMap();
+  const per = compute().perTerm;
+  const out = [];
+  for (const prev of TERMS.slice(0, TERMS.indexOf(t))) {
+    const courses = state.terms[prev.key]?.courses || [];
+    const ungraded = courses.filter((c) => (!c.elective || c.taken) && !(isPassFail(c) ? c.grade === PASS : smap.has(c.grade))).length;
+    if (ungraded) out.push(`${prev.name}: ${ungraded} dersin notu girilmemiş.`);
+    const e = per[prev.key]?.ects || 0;
+    if (e < TERM_ECTS) out.push(`${prev.name}: ${TERM_ECTS} AKTS dolmamış (${fmtNum(e)}/${TERM_ECTS}).`);
+  }
+  if (ects == null || ects < TERM_ECTS) {
+    out.push(`${t.name}: ${TERM_ECTS} AKTS dolmamış (${fmtNum(ects || 0)}/${TERM_ECTS}). Aldığınız seçmelileri Dönemler sekmesinde “Alıyorum” ile işaretleyin.`);
+  }
+  return out;
+}
+
+function transferBox(scope, ects, items) {
+  const t = TERM_BY_KEY[scope];
+  if (!t) return el('p', { class: 'muted small goal-transfer-note', text: 'Hedef notları döneme aktarmak için planda bir yarıyıl seçin.' });
+  const blockers = transferBlockers(scope, ects);
+  return el('div', { class: 'goal-transfer' }, [
+    el('button', { class: 'btn', type: 'button', 'data-act': 'transfer', disabled: blockers.length > 0 || !items.length, text: `Hedef notları ${t.name}’a aktar` }),
+    blockers.length
+      ? el('div', { class: 'goal-transfer-why' }, [el('strong', { text: 'Aktarabilmek için:' }), el('ul', {}, blockers.map((b) => el('li', { text: b })))])
+      : el('p', { class: 'muted small', text: 'Notlar, Dönemler sekmesinde derslerin yanında sarı hedef olarak görünür.' }),
+  ]);
+}
+
+/** Plandaki notları ilgili yarıyılın derslerine hedef olarak yazar. */
+function transferTargets() {
+  const scope = planner.scope;
+  const t = TERM_BY_KEY[scope];
+  if (!t) return;
+  const counted = countedCourses();
+  const items = planItems(pendingCourses(scope), counted);
+  const before = JSON.stringify(state.terms);
+  let n = 0;
+  for (const i of items) {
+    const g = planner.expected.get(i.id);
+    if (!g) continue;
+    let c;
+    if (i.kind === 'retake') {
+      // Tekrar alınacak ders bu yarıyıla eklenir
+      c = coursesOf(scope).find((x) => repeatKey(x) === i.key);
+      if (!c) {
+        const src = TERMS.flatMap((x) => state.terms[x.key]?.courses || []).find((x) => x.id === i.id.slice(2));
+        c = { id: uid(), name: src?.name || i.name, credit: i.credit, akts: src?.akts ?? '', grade: '' };
+        coursesOf(scope).push(c);
+      }
+      planner.retakes.delete(i.id.slice(2));
+      planner.expected.set(c.id, g);
+    } else {
+      c = findCourse(scope, i.id);
+    }
+    if (!c) continue;
+    c.target = g;
+    n++;
+  }
+  save();
+  renderTerms();
+  renderGoal(false);
+  toast(`${n} dersin hedef notu ${t.name}’a aktarıldı.`, {
+    label: 'Geri al',
+    run: () => {
+      state.terms = JSON.parse(before);
+      save();
+      renderTerms();
+      renderGoal(false);
+    },
+  });
+}
 
 function planItems(pending, counted) {
   const items = pending.filter(isIncluded).map((p) => ({ ...p, kind: 'new' }));
@@ -318,7 +394,7 @@ function renderGoal(replan = true) {
     headline.append(el('strong', { text: 'Bu kapsamda notu girilmemiş ders yok.' }), el('span', { text: 'Başka bir yarıyıl seçin ya da aşağıdaki yükseltilebilecek derslerden plana ekleyin.' }));
   } else if (!items.length) {
     headline.classList.add('info');
-    headline.append(el('strong', { text: 'Plana ders seçin.' }), el('span', { text: 'Bu dönem alacağınız dersleri işaretleyin.' }));
+    headline.append(el('strong', { text: 'Bu yarıyılda planlanacak ders yok.' }), el('span', { text: 'Aldığınız seçmelileri Dönemler sekmesinde “Alıyorum” ile işaretleyin.' }));
   } else if (plan.status === 'unreachable') {
     const best = (base.points + max * plan.credits) / (base.credits + plan.credits);
     headline.classList.add('bad');
@@ -346,11 +422,10 @@ function renderGoal(replan = true) {
 
   const rowFor = (p) => {
     const isRetake = p.kind === 'retake';
-    const on = isRetake || isIncluded(p);
     const showTerm = planner.scope === SCOPE_ALL || isRetake;
-    return el('div', { class: 'goal-row' + (on ? '' : ' off') }, [
-      el('label', { class: 'goal-name' }, [
-        el('input', { type: 'checkbox', 'data-act': isRetake ? 'retake' : p.ectsOnly ? 'include-ects' : 'include', 'data-id': isRetake ? p.id.slice(2) : p.id, checked: on }),
+    return el('div', { class: 'goal-row' + (isRetake ? '' : ' no-check') }, [
+      el(isRetake ? 'label' : 'div', { class: 'goal-name' }, [
+        isRetake ? el('input', { type: 'checkbox', 'data-act': 'retake', 'data-id': p.id.slice(2), checked: true }) : null,
         el('span', {}, [
           el('span', { class: 'goal-course', text: p.name }),
           p.elective ? el('span', { class: 'tag', text: 'Seçmeli' }) : null,
@@ -359,17 +434,17 @@ function renderGoal(replan = true) {
         ]),
       ]),
       creditText(p),
-      on ? (p.ectsOnly ? el('span', { class: 'goal-skip muted', text: 'Ortalamaya katılmaz' }) : expectedSelect(p.id)) : null,
+      p.ectsOnly ? el('span', { class: 'goal-skip muted', text: 'Ortalamaya katılmaz' }) : expectedSelect(p.id),
     ]);
   };
 
   // Plandaki dersler
   const extras = ectsOnlyCourses(planner.scope);
-  const planned = [...pending.filter(isIncluded), ...extras.filter(isIncluded), ...items.filter((i) => i.kind === 'retake')];
+  const planned = [...pending.filter(isIncluded), ...extras, ...items.filter((i) => i.kind === 'retake')];
   if (planned.length) box.append(el('div', { class: 'goal-list' }, planned.map(rowFor)));
-  const off = [...pending, ...extras].filter((p) => !isIncluded(p));
   const ects = planEcts(planner.scope, items, extras);
-  if (ects != null) box.append(ectsStatus(planner.scope, ects, off.some((p) => p.elective)));
+  const openElectives = (state.terms[planner.scope]?.courses || []).some((c) => c.elective && !c.grade && !c.taken);
+  if (ects != null) box.append(ectsStatus(planner.scope, ects, openElectives));
 
   // Tahmin
   if (items.length) {
@@ -388,19 +463,8 @@ function renderGoal(replan = true) {
         el('span', { class: 'goal-proj-status', text: okNow ? '✓ Hedefe ulaşıyorsunuz' : `✗ Hedefin ${fmtGpa(Math.max(0, target - proj))} altında` }),
       ]),
       el('div', { class: 'row-actions' }, [el('button', { class: 'btn btn-ghost btn-small', type: 'button', 'data-act': 'replan', text: 'Öneriyi yeniden hesapla' })]),
-      el('p', { class: 'muted small', text: 'Notları değiştirerek “ne olur?” diye deneyebilirsiniz. Bu tahminler dönem notlarınıza kaydedilmez.' }),
-    );
-  }
-
-  // Plan dışı dersler (çoğunlukla seçmeli havuzu)
-  if (off.length) {
-    const allElective = off.every((p) => p.elective);
-    box.append(
-      el('div', { class: 'goal-off' + (allElective ? ' all-elective' : '') }, [
-        el('h3', { text: allElective ? 'Seçmeli dersler' : 'Plana eklenmemiş dersler' }),
-        el('p', { class: 'muted small', text: allElective ? 'Bu dönem aldığınız seçmelileri işaretleyin; plana eklenir.' : 'İşaretlediğiniz dersler plana eklenir.' }),
-        el('div', { class: 'goal-list' }, off.map(rowFor)),
-      ]),
+      el('p', { class: 'muted small', text: 'Notları değiştirerek “ne olur?” diye deneyebilirsiniz. Bu tahminler, aktarmadığınız sürece dönemlerinize kaydedilmez.' }),
+      transferBox(planner.scope, ects, items),
     );
   }
 
@@ -501,13 +565,7 @@ function setupGoal() {
   tab.addEventListener('change', (e) => {
     const t = e.target;
     const act = t.dataset.act;
-    if (act === 'include') {
-      planner.include.set(t.dataset.id, t.checked);
-      renderGoal(true);
-    } else if (act === 'include-ects') {
-      planner.include.set(t.dataset.id, t.checked);
-      renderGoal(false); // yalnızca AKTS değişir, not önerisi aynı kalır
-    } else if (act === 'retake') {
+    if (act === 'retake') {
       t.checked ? planner.retakes.add(t.dataset.id) : planner.retakes.delete(t.dataset.id);
       renderGoal(true);
     } else if (act === 'expected') {
@@ -518,6 +576,7 @@ function setupGoal() {
 
   tab.addEventListener('click', (e) => {
     if (e.target.closest('[data-act="replan"]')) renderGoal(true);
+    if (e.target.closest('[data-act="transfer"]')) transferTargets();
   });
 
   document.addEventListener('tabchange', (e) => {
