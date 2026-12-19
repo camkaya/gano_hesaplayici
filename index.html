@@ -30,11 +30,6 @@
         <span class="summary-label">Genel Ortalama (GANO)</span>
         <span class="summary-value" id="ganoValue">–</span>
       </div>
-      <dl class="summary-stats">
-        <div><dt>Toplam UK</dt><dd id="totalCredits">0</dd></div>
-        <div><dt>Notlu ders</dt><dd id="totalCourses">0</dd></div>
-        <div><dt>Dönem</dt><dd id="totalTerms">0</dd></div>
-      </dl>
       <div class="trend" id="trend" aria-label="Dönem ortalamaları grafiği"></div>
     </section>
 
@@ -51,38 +46,12 @@
 
     <nav class="tabs" role="tablist">
       <button role="tab" class="tab active" data-tab="terms" aria-selected="true">Dönemler</button>
-      <button role="tab" class="tab" data-tab="scale" aria-selected="false">Harf Notları</button>
       <button role="tab" class="tab" data-tab="settings" aria-selected="false">Ayarlar</button>
     </nav>
 
     <section id="tab-terms" class="tab-panel" role="tabpanel">
-      <div class="card pkg-card pkg-start" id="pkgStart" hidden>
-        <h2>Müfredatınızı seçin</h2>
-        <p class="muted">Bölümünüzün bütün dersleri kredileriyle birlikte 8 yarıyıla yerleştirilir. Siz yalnızca aldığınız notları girersiniz; notu girilmeyen dersler ortalamaya katılmaz. Seçmeli havuzundaki dersler de eklenir: aldıklarınızın notunu girin, diğerlerini isterseniz kaldırın.</p>
-        <div class="pkg-picker">
-          <select class="pkg-select" aria-label="Müfredat paketi"></select>
-          <button class="btn pkg-apply" type="button">Dersleri ekle</button>
-        </div>
-        <p class="muted small pkg-info"></p>
-        <p class="muted small">Bölümünüz listede yoksa aşağıdan dönem dönem kendiniz ders ekleyebilirsiniz.</p>
-      </div>
       <div id="termList"></div>
       <datalist id="courseNames"></datalist>
-    </section>
-
-    <section id="tab-scale" class="tab-panel" role="tabpanel" hidden>
-      <div class="card">
-        <h2>Harf notu karşılıkları</h2>
-        <p class="muted">Üniversitenizin not sistemine göre harfleri ve katsayılarını düzenleyin.</p>
-        <div class="scale-head">
-          <span>Harf</span><span>Katsayı</span><span></span>
-        </div>
-        <div id="scaleList"></div>
-        <div class="row-actions">
-          <button class="btn" id="addLetterBtn">+ Harf ekle</button>
-          <button class="btn btn-ghost" id="resetScaleBtn">Varsayılana döndür</button>
-        </div>
-      </div>
     </section>
 
     <section id="tab-settings" class="tab-panel" role="tabpanel" hidden>
@@ -94,6 +63,18 @@
           <button class="btn pkg-apply" type="button">Dersleri ekle</button>
         </div>
         <p class="muted small pkg-info"></p>
+      </div>
+
+      <div class="card">
+        <h2>Harf notu karşılıkları</h2>
+        <p class="muted">Üniversitenizin not sistemine göre harfleri ve katsayılarını düzenleyin.</p>
+        <div class="scale-head">
+          <span>Harf</span><span>Katsayı</span><span></span>
+        </div>
+        <div id="scaleList"></div>
+        <div class="row-actions">
+          <button class="btn" id="addLetterBtn">+ Harf ekle</button>
+        </div>
       </div>
 
       <div class="card" id="backupCard">
@@ -125,9 +106,9 @@
       </div>
 
       <div class="card danger">
-        <h2>Tüm verileri sil</h2>
-        <p class="muted">Bütün dersler ve harf notu ayarları bu cihazdan silinir. Bu işlem geri alınamaz.</p>
-        <button class="btn btn-danger" id="wipeBtn">Verileri sil</button>
+        <h2>Uygulamayı sıfırla</h2>
+        <p class="muted">Bütün dersler, notlar, harf notu ayarları ve yedek bilgileri bu cihazdan silinir; uygulama hiç kullanılmamış gibi ilk haline döner. Bu işlem geri alınamaz.</p>
+        <button class="btn btn-danger" id="wipeBtn">Sıfırla</button>
       </div>
     </section>
 
@@ -135,6 +116,23 @@
   </main>
 
   <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
+  <dialog id="welcomeDialog" class="dialog welcome pkg-card">
+    <form method="dialog">
+      <img src="icons/icon.svg" alt="" width="48" height="48" class="welcome-icon">
+      <h2>GANO Hesaplayıcı’ya hoş geldiniz</h2>
+      <p class="muted">Aldığınız notları girin; dönem ortalamanız (DNO) ve genel ortalamanız (GANO) ulusal krediye göre hesaplansın. Verileriniz yalnızca bu cihazda saklanır.</p>
+      <div class="welcome-pkg">
+        <p><strong>Bölümünüzün müfredatını eklemek ister misiniz?</strong><br><span class="muted small">Bütün dersler kredileriyle birlikte 8 yarıyıla yerleştirilir; siz yalnızca notlarınızı girersiniz.</span></p>
+        <select class="pkg-select" aria-label="Müfredat paketi"></select>
+        <p class="muted small pkg-info"></p>
+      </div>
+      <div class="dialog-actions">
+        <button class="btn" value="add" id="welcomeAdd">Evet, müfredatı ekle</button>
+        <button class="btn btn-ghost" value="skip" id="welcomeSkip">Hayır, dersleri kendim ekleyeceğim</button>
+      </div>
+    </form>
+  </dialog>
 
   <dialog id="pkgDialog" class="dialog">
     <form method="dialog">
@@ -157,7 +155,6 @@
           <span class="term-season"></span>
         </span>
         <span class="term-meta">
-          <span class="term-credits"></span>
           <span class="term-gpa"></span>
           <svg class="chev" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
         </span>
@@ -172,7 +169,6 @@
             <button class="btn add-course">+ Ders ekle</button>
             <button class="btn btn-ghost btn-small prune-electives" hidden></button>
           </div>
-          <span class="term-summary muted"></span>
         </div>
       </div>
     </article>

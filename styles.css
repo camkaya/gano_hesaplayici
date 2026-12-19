@@ -75,17 +75,12 @@ a { color: var(--primary); }
   padding: 20px;
   box-shadow: var(--shadow);
   display: grid;
-  grid-template-columns: auto 1fr;
-  gap: 8px 24px;
-  align-items: center;
+  grid-template-columns: 1fr;
+  gap: 8px;
 }
 .summary-main { display: flex; flex-direction: column; }
 .summary-label { font-size: .85rem; color: #5c708c; font-weight: 600; }
 .summary-value { font-size: 3rem; font-weight: 800; line-height: 1.1; font-variant-numeric: tabular-nums; letter-spacing: -.02em; color: var(--primary-dark); }
-.summary-stats { display: flex; gap: 20px; margin: 0; justify-content: flex-end; flex-wrap: wrap; }
-.summary-stats div { text-align: right; }
-.summary-stats dt { font-size: .75rem; color: #5c708c; }
-.summary-stats dd { margin: 0; font-size: 1.25rem; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--primary-dark); }
 
 .trend {
   grid-column: 1 / -1;
@@ -117,9 +112,6 @@ a { color: var(--primary); }
 .trend-bar .lbl { font-size: .68rem; color: #5c708c; margin-top: 3px; white-space: nowrap; }
 
 @media (max-width: 560px) {
-  .summary { grid-template-columns: 1fr; }
-  .summary-stats { justify-content: space-between; }
-  .summary-stats div { text-align: left; }
   .summary-value { font-size: 2.6rem; }
 }
 
@@ -160,7 +152,6 @@ a { color: var(--primary); }
 .card.danger { border-color: var(--danger-soft); }
 
 /* Müfredat paketi */
-.pkg-start { border-color: #cfdcec; background: linear-gradient(180deg, var(--surface) 0%, #f7f4ec 100%); }
 .pkg-picker { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
 .pkg-picker select { flex: 1 1 260px; }
 .pkg-info { margin: 0 0 4px !important; }
@@ -211,7 +202,6 @@ a { color: var(--primary); }
 .term-season.guz { color: #a8742a; background: #fbf0dc; border-color: #efdcb6; }
 .term-season.bahar { color: #4f8a5c; background: #edf4e8; border-color: #d3e4cc; }
 .term-meta { display: flex; align-items: center; gap: 12px; flex-shrink: 0; }
-.term-credits { font-size: .8rem; color: var(--muted); }
 .term-gpa {
   font-weight: 800;
   font-variant-numeric: tabular-nums;
@@ -291,7 +281,6 @@ select:has(option[value=""]:checked) { color: var(--muted); }
 .icon-btn:hover { background: var(--danger-soft); color: var(--danger); }
 
 .term-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-top: 6px; }
-.term-summary { font-size: .85rem; }
 
 .empty-courses { text-align: center; color: var(--muted); font-size: .9rem; padding: 10px 0 14px; }
 
@@ -318,7 +307,6 @@ select:has(option[value=""]:checked) { color: var(--muted); }
   .badge { top: -9px; right: 10px; transform: none; border: 1px solid #cfdcec; }
   .course .note { margin: 2px 2px 0; }
   .term-head { padding: 12px 14px; }
-  .term-credits { display: none; }
 }
 
 /* Düğmeler */
@@ -443,3 +431,11 @@ select:has(option[value=""]:checked) { color: var(--muted); }
   vertical-align: middle;
 }
 #persistInfo { margin: 8px 0 0; padding-top: 10px; border-top: 1px solid var(--border); }
+
+/* Karşılama */
+.welcome { max-width: min(460px, calc(100% - 32px)); }
+.welcome-icon { display: block; border-radius: 12px; margin-bottom: 12px; }
+.welcome-pkg { background: var(--surface-2); border: 1px solid var(--border); border-radius: 12px; padding: 12px; margin-bottom: 14px; }
+.welcome-pkg p { margin: 0 0 10px; }
+.welcome-pkg select { width: 100%; }
+.welcome-pkg .pkg-info { margin: 8px 0 0 !important; }

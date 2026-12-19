@@ -14,9 +14,9 @@ const DEFAULT_SCALE = [
   { id: 'CC', letter: 'CC', point: 2.0 },
   { id: 'DC', letter: 'DC', point: 1.5 },
   { id: 'DD', letter: 'DD', point: 1.0 },
-  { id: 'FD', letter: 'FD', point: 0.5 },
-  { id: 'FF', letter: 'FF', point: 0.0 },
 ];
+// Eski varsayılan listede olup artık varsayılan olmayan notlar (hiçbir derste kullanılmıyorsa kaldırılır)
+const RETIRED_GRADES = new Set(['FD', 'FF']);
 
 /** Dönemler: 1. yarıyıl Güz, 2. yarıyıl Bahar, 3. yarıyıl Güz ... 8. yarıyıl Bahar */
 const TERMS = Array.from({ length: 8 }, (_, i) => {
@@ -90,6 +90,9 @@ function normalizeState(raw) {
       };
     }
   }
+  const used = new Set(Object.values(terms).flatMap((t) => t.courses.map((c) => c.grade)));
+  scale = scale.filter((g) => !RETIRED_GRADES.has(g.id) || used.has(g.id));
+  if (!scale.length) scale = base.scale;
   return { version: DATA_VERSION, scale, terms };
 }
 
@@ -282,10 +285,13 @@ function toast(message, action) {
 /* ================= Dönemler ================= */
 
 const openTerms = new Set();
-(function initOpen() {
-  const withData = TERMS.filter((t) => hasCourses(t.key));
-  openTerms.add(withData.length ? withData[withData.length - 1].key : 'y1');
-})();
+/** Açılışta notu girilmiş son yarıyılı, hiç not yoksa 1. yarıyılı aç. */
+function resetOpenTerms() {
+  openTerms.clear();
+  const withGrades = TERMS.filter((t) => (state.terms[t.key]?.courses || []).some((c) => c.grade));
+  openTerms.add(withGrades.length ? withGrades[withGrades.length - 1].key : 'y1');
+}
+resetOpenTerms();
 
 function gradeSelect(value, passFail = false) {
   const sel = el('select', { 'data-f': 'grade', 'aria-label': passFail ? 'Durum' : 'Harf notu' });
@@ -353,7 +359,6 @@ function renderTerms() {
   list.replaceChildren();
   let lastYear = 0;
 
-  $('#pkgStart').hidden = courseCount() > 0 || !PACKAGES.length;
   renderCourseNames();
 
   for (const t of visibleTerms()) {
@@ -390,9 +395,6 @@ function refreshStats() {
 
   // Özet
   $('#ganoValue').textContent = fmtGpa(r.gano);
-  $('#totalCredits').textContent = fmtNum(r.credits);
-  $('#totalCourses').textContent = r.courses;
-  $('#totalTerms').textContent = r.termCount;
 
   // Dönem başlıkları
   for (const node of document.querySelectorAll('.term')) {
@@ -403,14 +405,10 @@ function refreshStats() {
     gpaEl.textContent = s.gpa == null ? '–' : fmtGpa(s.gpa);
     gpaEl.className = 'term-gpa ' + (s.gpa == null ? 'none' : gpaClass(s.gpa));
     gpaEl.title = 'Dönem ortalaması';
-    $('.term-credits', node).textContent = s.total ? `${s.entered}/${s.total} ders notlu` : '';
     const ungraded = (state.terms[key]?.courses || []).filter((c) => c.elective && !c.grade).length;
     const pruneBtn = $('.prune-electives', node);
     pruneBtn.hidden = !ungraded;
     pruneBtn.textContent = `Notsuz seçmelileri kaldır (${ungraded})`;
-    $('.term-summary', node).textContent = s.gpa == null
-      ? (s.total ? 'Notu girilen dersler ortalamaya katılır.' : '')
-      : `DNO ${fmtGpa(s.gpa)} · ${s.entered}/${s.total} ders notlu · ${fmtNum(s.credits)} ${UNIT}`;
 
     for (const row of node.querySelectorAll('.course')) {
       const note = $('.note', row);
@@ -623,28 +621,17 @@ function setupScaleEvents() {
     inputs[inputs.length - 1]?.focus();
   });
 
-  $('#resetScaleBtn').addEventListener('click', () => {
-    if (!confirm('Harf notları varsayılan değerlere döndürülsün mü?')) return;
-    state.scale = DEFAULT_SCALE.map((s) => ({ ...s }));
-    save();
-    renderScale();
-    renderTerms();
-    toast('Harf notları varsayılana döndürüldü.');
-  });
 }
 
 /* ================= Ayarlar ================= */
 
 function setupSettingsEvents() {
   $('#wipeBtn').addEventListener('click', () => {
-    if (!confirm('Tüm dersler ve ayarlar silinecek. Emin misiniz?')) return;
-    state = defaultState();
-    save();
+    if (!confirm('Bütün dersler, notlar ve ayarlar silinecek; uygulama ilk açıldığı haline dönecek. Emin misiniz?')) return;
+    // Hiç kullanılmamış gibi: kayıtlı her şeyi sil ve baştan aç (karşılama mesajı tekrar çıkar)
+    localStorage.removeItem(STORAGE_KEY);
     localStorage.removeItem(META_KEY);
-    openTerms.clear();
-    openTerms.add('y1');
-    renderAll();
-    toast('Tüm veriler silindi.');
+    location.replace(appUrl());
   });
 }
 
@@ -781,9 +768,8 @@ function restoreFrom(parsed, source) {
   state = incoming;
   save();
   markBackedUp(); // geri yüklenen veri zaten bir yedekte duruyor
-  openTerms.clear();
-  const withData = TERMS.filter((t) => hasCourses(t.key));
-  openTerms.add(withData.length ? withData[withData.length - 1].key : 'y1');
+  setMeta({ welcomed: true });
+  resetOpenTerms();
   renderAll();
   toast('Yedek geri yüklendi.');
   return true;
@@ -882,7 +868,7 @@ function setupBackup() {
 /* ================= Müfredat paketleri ================= */
 
 function packageLabel(p) {
-  return `${p.university} · ${p.program}`;
+  return `${p.program} · ${p.university}`;
 }
 
 function packageCourseCount(p) {
@@ -955,7 +941,23 @@ function setupPackages() {
     const btn = e.target.closest('.pkg-apply');
     if (btn) applyPackage(btn.closest('.pkg-card').querySelector('.pkg-select').value);
   });
-  if (!PACKAGES.length) for (const c of document.querySelectorAll('.pkg-card')) c.hidden = true;
+  if (!PACKAGES.length) for (const c of document.querySelectorAll('.card.pkg-card')) c.hidden = true;
+}
+
+/* ================= İlk açılış ================= */
+
+function maybeWelcome(openedWithBackup) {
+  if (getMeta().welcomed || courseCount() || openedWithBackup) return;
+  const dlg = $('#welcomeDialog');
+  const hasPkg = PACKAGES.length > 0;
+  $('.welcome-pkg', dlg).hidden = !hasPkg;
+  $('#welcomeAdd').hidden = !hasPkg;
+  $('#welcomeSkip').textContent = hasPkg ? 'Hayır, dersleri kendim ekleyeceğim' : 'Başla';
+  dlg.addEventListener('close', () => {
+    setMeta({ welcomed: true });
+    if (dlg.returnValue === 'add') applyPackage($('.pkg-select', dlg).value);
+  }, { once: true });
+  dlg.showModal();
 }
 
 /* ================= Sekmeler ================= */
@@ -1004,9 +1006,11 @@ function setupPwa() {
 
   if (!('serviceWorker' in navigator) || location.protocol === 'file:') return;
 
+  // Yalnızca kullanıcı "Güncelle"ye bastığında yenile (ilk kurulumdaki devralma sayfayı yenilemesin)
+  let updateRequested = false;
   let refreshing = false;
   navigator.serviceWorker.addEventListener('controllerchange', () => {
-    if (refreshing) return;
+    if (!updateRequested || refreshing) return;
     refreshing = true;
     location.reload();
   });
@@ -1015,7 +1019,7 @@ function setupPwa() {
     try {
       const reg = await navigator.serviceWorker.register('sw.js');
       const offerUpdate = (worker) =>
-        toast('Yeni sürüm hazır.', { label: 'Güncelle', sticky: true, run: () => worker.postMessage('skipWaiting') });
+        toast('Yeni sürüm hazır.', { label: 'Güncelle', sticky: true, run: () => { updateRequested = true; worker.postMessage('skipWaiting'); } });
 
       if (reg.waiting && navigator.serviceWorker.controller) offerUpdate(reg.waiting);
       reg.addEventListener('updatefound', () => {
@@ -1046,4 +1050,6 @@ setupBackup();
 setupPackages();
 setupPwa();
 renderAll();
+const openedWithBackup = location.hash.startsWith(LINK_PREFIX);
 importFromHash();
+maybeWelcome(openedWithBackup);
