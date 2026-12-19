@@ -38,7 +38,7 @@ function countedCourses() {
     for (const c of state.terms[t.key]?.courses || []) {
       const v = gradedValue(c, smap);
       if (v && !superseded.has(c.id)) {
-        out.push({ id: c.id, key: repeatKey(c) || c.id, name: c.name || 'Adsız ders', term: t, credit: v.credit, point: v.point, grade: smap.get(c.grade) });
+        out.push({ id: c.id, key: repeatKey(c) || c.id, name: c.name || 'Adsız ders', term: t, credit: v.credit, point: v.point, grade: smap.get(c.grade), akts: aktsOf(c) });
       }
     }
   }
@@ -54,10 +54,63 @@ function pendingCourses(scope) {
     for (const c of state.terms[t.key]?.courses || []) {
       const credit = Number(c.credit);
       if (!(credit > 0) || isPassFail(c) || smap.has(c.grade)) continue;
-      out.push({ id: c.id, key: repeatKey(c) || c.id, name: c.name || 'Adsız ders', term: t, credit, elective: !!c.elective });
+      out.push({ id: c.id, key: repeatKey(c) || c.id, name: c.name || 'Adsız ders', term: t, credit, elective: !!c.elective, akts: aktsOf(c) });
     }
   }
   return out;
+}
+
+/** Dersin AKTS'si (girilmemişse null) */
+function aktsOf(c) {
+  const a = Number(c.akts);
+  return c.akts === '' || c.akts == null || !(a >= 0) ? null : a;
+}
+
+/** Ortalamaya katılmayan ama AKTS'si sayılan notsuz dersler (ör. 1 UK'lik Başarılı dersleri). Yalnızca tek yarıyıl planında. */
+function ectsOnlyCourses(scope) {
+  if (scope === SCOPE_ALL || !TERM_BY_KEY[scope]) return [];
+  const smap = scaleMap();
+  return (state.terms[scope]?.courses || [])
+    .filter((c) => {
+      const credit = Number(c.credit);
+      const counts = credit > 0 && !isPassFail(c);
+      const done = isPassFail(c) ? c.grade === PASS : smap.has(c.grade);
+      return !counts && !done && aktsOf(c) != null;
+    })
+    .map((c) => ({ id: c.id, key: repeatKey(c) || c.id, name: c.name || 'Adsız ders', term: TERM_BY_KEY[scope], credit: Number(c.credit) || 0, elective: !!c.elective, akts: aktsOf(c), ectsOnly: true }));
+}
+
+/** Planlanan yarıyılın AKTS'si: notu girilmiş dersler + plandaki dersler + tekrar alınacak dersler. */
+function planEcts(scope, items, extras) {
+  if (scope === SCOPE_ALL || !TERM_BY_KEY[scope]) return null;
+  const smap = scaleMap();
+  let ects = 0, known = false;
+  for (const c of state.terms[scope]?.courses || []) {
+    const a = aktsOf(c);
+    if (a == null) continue;
+    known = true;
+    if (isPassFail(c) ? c.grade === PASS : smap.has(c.grade)) ects += a;
+  }
+  for (const i of [...items, ...extras.filter(isIncluded)]) {
+    if (i.akts == null) continue;
+    known = true;
+    ects += i.akts;
+  }
+  return known ? ects : null;
+}
+
+function ectsStatus(scope, ects, offElectives) {
+  const t = TERM_BY_KEY[scope];
+  const full = ects >= TERM_ECTS;
+  const missing = fmtNum(TERM_ECTS - ects);
+  return el('div', { class: 'goal-ects ' + (full ? 'full' : 'short') }, [
+    el('span', { class: 'term-akts ' + (full ? 'full' : 'short'), text: full ? `${fmtNum(ects)} AKTS` : `${fmtNum(ects)}/${TERM_ECTS} AKTS` }),
+    el('span', {
+      text: full
+        ? `${t.name} için ${TERM_ECTS} AKTS kuralı sağlanıyor.`
+        : `Her yarıyıl ${TERM_ECTS} AKTS ders almanız gerekir. ${missing} AKTS eksik${offElectives ? '; aşağıdan seçmeli ders işaretleyin.' : '.'}`,
+    }),
+  ]);
 }
 
 function scopeOptions() {
@@ -108,7 +161,7 @@ function planItems(pending, counted) {
   const pendingKeys = new Set(pending.map((p) => p.key));
   for (const id of planner.retakes) {
     const c = counted.find((x) => x.id === id);
-    if (c && !pendingKeys.has(c.key)) items.push({ id: 'r-' + c.id, key: c.key, name: c.name, term: c.term, credit: c.credit, kind: 'retake', from: c.grade });
+    if (c && !pendingKeys.has(c.key)) items.push({ id: 'r-' + c.id, key: c.key, name: c.name, term: c.term, credit: c.credit, akts: c.akts, kind: 'retake', from: c.grade });
   }
   return items;
 }
@@ -297,7 +350,7 @@ function renderGoal(replan = true) {
     const showTerm = planner.scope === SCOPE_ALL || isRetake;
     return el('div', { class: 'goal-row' + (on ? '' : ' off') }, [
       el('label', { class: 'goal-name' }, [
-        el('input', { type: 'checkbox', 'data-act': isRetake ? 'retake' : 'include', 'data-id': isRetake ? p.id.slice(2) : p.id, checked: on }),
+        el('input', { type: 'checkbox', 'data-act': isRetake ? 'retake' : p.ectsOnly ? 'include-ects' : 'include', 'data-id': isRetake ? p.id.slice(2) : p.id, checked: on }),
         el('span', {}, [
           el('span', { class: 'goal-course', text: p.name }),
           p.elective ? el('span', { class: 'tag', text: 'Seçmeli' }) : null,
@@ -305,14 +358,18 @@ function renderGoal(replan = true) {
           showTerm ? termLabel(p.term, isRetake ? `şu anki not ${p.from.letter}` : null) : null,
         ]),
       ]),
-      el('span', { class: 'goal-uk', text: `${fmtNum(p.credit)} ${UNIT}` }),
-      on ? expectedSelect(p.id) : null,
+      creditText(p),
+      on ? (p.ectsOnly ? el('span', { class: 'goal-skip muted', text: 'Ortalamaya katılmaz' }) : expectedSelect(p.id)) : null,
     ]);
   };
 
   // Plandaki dersler
-  const planned = [...pending.filter(isIncluded), ...items.filter((i) => i.kind === 'retake')];
+  const extras = ectsOnlyCourses(planner.scope);
+  const planned = [...pending.filter(isIncluded), ...extras.filter(isIncluded), ...items.filter((i) => i.kind === 'retake')];
   if (planned.length) box.append(el('div', { class: 'goal-list' }, planned.map(rowFor)));
+  const off = [...pending, ...extras].filter((p) => !isIncluded(p));
+  const ects = planEcts(planner.scope, items, extras);
+  if (ects != null) box.append(ectsStatus(planner.scope, ects, off.some((p) => p.elective)));
 
   // Tahmin
   if (items.length) {
@@ -336,7 +393,6 @@ function renderGoal(replan = true) {
   }
 
   // Plan dışı dersler (çoğunlukla seçmeli havuzu)
-  const off = pending.filter((p) => !isIncluded(p));
   if (off.length) {
     const allElective = off.every((p) => p.elective);
     box.append(
@@ -395,7 +451,7 @@ function renderRetakes(counted, pending, target) {
           termLabel(c.term, `şu anki not ${c.grade.letter}`),
         ]),
       ]),
-      el('span', { class: 'goal-uk', text: `${fmtNum(c.credit)} ${UNIT}` }),
+      creditText(c),
       sel,
       out,
     ]);
@@ -413,6 +469,13 @@ function renderRetakes(counted, pending, target) {
     );
   }
   box.append(el('p', { class: 'muted small', text: 'Notu değiştirerek o dersi tekrar alırsanız GANO’nuzun kaç olacağını görebilirsiniz. Dersler yalnızca açıldıkları dönemde (Güz/Bahar) tekrar alınabilir. İşaretlediğiniz ders plana eklenir; tekrar aldığınızda GANO’ya yalnızca son notunuz katılır. Dersleri yükseltme kuralları üniversitenize göre değişebilir.' }));
+}
+
+function creditText(p) {
+  return el('span', { class: 'goal-uk' }, [
+    `${fmtNum(p.credit)} ${UNIT}`,
+    p.akts != null ? el('span', { class: 'goal-akts', text: `${fmtNum(p.akts)} AKTS` }) : null,
+  ]);
 }
 
 function setupGoal() {
@@ -441,6 +504,9 @@ function setupGoal() {
     if (act === 'include') {
       planner.include.set(t.dataset.id, t.checked);
       renderGoal(true);
+    } else if (act === 'include-ects') {
+      planner.include.set(t.dataset.id, t.checked);
+      renderGoal(false); // yalnızca AKTS değişir, not önerisi aynı kalır
     } else if (act === 'retake') {
       t.checked ? planner.retakes.add(t.dataset.id) : planner.retakes.delete(t.dataset.id);
       renderGoal(true);

@@ -479,7 +479,7 @@ select:has(option[value=""]:checked) { color: var(--muted); }
 .goal-list { display: flex; flex-direction: column; gap: 6px; margin-bottom: 8px; }
 .goal-row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 3.6rem 6.4rem;
+  grid-template-columns: minmax(0, 1fr) 4.2rem 6.4rem;
   gap: 8px;
   align-items: center;
   padding: 6px 8px;
@@ -501,6 +501,11 @@ select:has(option[value=""]:checked) { color: var(--muted); }
 .goal-course { font-size: .92rem; }
 .goal-uk { font-size: .82rem; color: var(--muted); text-align: right; white-space: nowrap; }
 .goal-skip { font-size: .8rem; text-align: center; }
+.goal-akts { display: block; font-size: .75rem; }
+.goal-ects { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 12px; margin: 4px 0 10px; font-size: .85rem; border: 1px solid; }
+.goal-ects.short { background: #fbf0dc; border-color: #efdcb6; color: #8a6424; }
+.goal-ects.full { background: #edf4e8; border-color: #d3e4cc; color: #3f6f4a; }
+.goal-ects .term-akts { flex-shrink: 0; background: #fffdf8; }
 .goal-gain { font-size: .82rem; font-weight: 700; color: var(--good); text-align: right; white-space: nowrap; }
 .goal-row select { padding: 7px 8px; }
 .goal-retake-out { grid-column: 1 / -1; font-size: .82rem; color: var(--good); text-align: right; margin-top: -2px; }
@@ -527,6 +532,8 @@ select:has(option[value=""]:checked) { color: var(--muted); }
   .goal-row { grid-template-columns: minmax(0, 1fr) 5.6rem; grid-template-areas: "name name" "uk sel"; }
   .goal-row.off { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "name uk"; }
   .goal-row.off .goal-uk { padding-left: 0; text-align: right; }
+  .goal-akts { display: inline; margin-left: 6px; }
+  .goal-row.off .goal-akts { display: block; margin-left: 0; }
   .goal-row .goal-name { grid-area: name; }
   .goal-row .goal-uk { grid-area: uk; text-align: left; padding-left: 30px; }
   .goal-row select, .goal-row .goal-skip, .goal-row .goal-gain { grid-area: sel; }
