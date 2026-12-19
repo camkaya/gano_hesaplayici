@@ -1,0 +1,689 @@
+'use strict';
+
+/* ================= Sabitler ================= */
+
+const STORAGE_KEY = 'gano.v1';
+const DATA_VERSION = 1;
+
+const DEFAULT_SCALE = [
+  { id: 'AA', letter: 'AA', point: 4.0, counts: true },
+  { id: 'BA', letter: 'BA', point: 3.5, counts: true },
+  { id: 'BB', letter: 'BB', point: 3.0, counts: true },
+  { id: 'CB', letter: 'CB', point: 2.5, counts: true },
+  { id: 'CC', letter: 'CC', point: 2.0, counts: true },
+  { id: 'DC', letter: 'DC', point: 1.5, counts: true },
+  { id: 'DD', letter: 'DD', point: 1.0, counts: true },
+  { id: 'FD', letter: 'FD', point: 0.5, counts: true },
+  { id: 'FF', letter: 'FF', point: 0.0, counts: true },
+  { id: 'M', letter: 'Muaf', point: 0.0, counts: false },
+];
+
+/**
+ * Dönemler kronolojik sırada: 1. yarıyıl Güz, 2. yarıyıl Bahar, (yaz okulu), 3. yarıyıl Güz ...
+ */
+const TERMS = (() => {
+  const list = [];
+  for (let year = 1; year <= 4; year++) {
+    const fall = year * 2 - 1;
+    const spring = year * 2;
+    list.push({ key: 'y' + fall, year, name: fall + '. Yarıyıl', season: 'Güz', cls: 'guz', short: String(fall), summer: false });
+    list.push({ key: 'y' + spring, year, name: spring + '. Yarıyıl', season: 'Bahar', cls: 'bahar', short: String(spring), summer: false });
+    list.push({ key: 's' + year, year, name: year + '. Yıl Yaz Okulu', season: 'Yaz', cls: 'yaz', short: 'Y' + year, summer: true });
+  }
+  return list;
+})();
+const TERM_BY_KEY = Object.fromEntries(TERMS.map((t) => [t.key, t]));
+
+/* ================= Durum ================= */
+
+function uid() {
+  return Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+}
+
+function defaultState() {
+  return {
+    version: DATA_VERSION,
+    scale: DEFAULT_SCALE.map((s) => ({ ...s })),
+    settings: { showSummer: false, repeatLatest: true, unit: 'AKTS' },
+    terms: {},
+  };
+}
+
+function normalizeState(raw) {
+  const base = defaultState();
+  if (!raw || typeof raw !== 'object') return base;
+
+  const scale = Array.isArray(raw.scale)
+    ? raw.scale
+        .filter((s) => s && typeof s === 'object')
+        .map((s) => ({
+          id: String(s.id || uid()),
+          letter: String(s.letter ?? '').slice(0, 12),
+          point: Number.isFinite(+s.point) ? +s.point : 0,
+          counts: s.counts !== false,
+        }))
+    : base.scale;
+
+  const settings = { ...base.settings, ...(raw.settings || {}) };
+  settings.showSummer = !!settings.showSummer;
+  settings.repeatLatest = !!settings.repeatLatest;
+  settings.unit = settings.unit === 'Kredi' ? 'Kredi' : 'AKTS';
+
+  const terms = {};
+  if (raw.terms && typeof raw.terms === 'object') {
+    for (const key of Object.keys(raw.terms)) {
+      if (!TERM_BY_KEY[key]) continue;
+      const courses = Array.isArray(raw.terms[key]?.courses) ? raw.terms[key].courses : [];
+      terms[key] = {
+        courses: courses
+          .filter((c) => c && typeof c === 'object')
+          .map((c) => ({
+            id: String(c.id || uid()),
+            code: String(c.code ?? '').slice(0, 20),
+            name: String(c.name ?? '').slice(0, 120),
+            credit: c.credit === '' || c.credit == null ? '' : Number.isFinite(+c.credit) ? +c.credit : '',
+            grade: c.grade == null ? '' : String(c.grade),
+          })),
+      };
+    }
+  }
+  return { version: DATA_VERSION, scale: scale.length ? scale : base.scale, settings, terms };
+}
+
+function loadState() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    return raw ? normalizeState(JSON.parse(raw)) : defaultState();
+  } catch {
+    return defaultState();
+  }
+}
+
+let state = loadState();
+
+function save() {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+  } catch {
+    toast('Kaydedilemedi: tarayıcı depolama alanı dolu veya kapalı.');
+  }
+}
+
+function coursesOf(key) {
+  if (!state.terms[key]) state.terms[key] = { courses: [] };
+  return state.terms[key].courses;
+}
+
+function hasCourses(key) {
+  return !!state.terms[key]?.courses?.length;
+}
+
+function visibleTerms() {
+  return TERMS.filter((t) => !t.summer || state.settings.showSummer || hasCourses(t.key));
+}
+
+/* ================= Hesaplama ================= */
+
+function scaleMap() {
+  return new Map(state.scale.map((s) => [s.id, s]));
+}
+
+function normCode(code) {
+  // "fiz101", "FIZ 101" ve "FİZ101" aynı ders sayılır
+  return String(code || '').toLocaleUpperCase('tr-TR').replace(/İ/g, 'I').replace(/[\s\-_.]+/g, '');
+}
+
+/** Ders ortalamaya katılıyorsa {credit, point} döner, aksi halde null. */
+function gradedValue(course, smap) {
+  const g = smap.get(course.grade);
+  const credit = Number(course.credit);
+  if (!g || !g.counts || !(credit > 0)) return null;
+  return { credit, point: g.point };
+}
+
+function compute() {
+  const smap = scaleMap();
+  const terms = visibleTerms();
+
+  // Tekrar alınan derslerde en son (notu ortalamaya katılan) denemeyi bul
+  const latestByCode = new Map(); // code -> {termKey, courseId}
+  if (state.settings.repeatLatest) {
+    for (const t of terms) {
+      for (const c of state.terms[t.key]?.courses || []) {
+        const code = normCode(c.code);
+        if (code && gradedValue(c, smap)) latestByCode.set(code, { termKey: t.key, courseId: c.id });
+      }
+    }
+  }
+
+  const perTerm = {};
+  const superseded = new Map(); // courseId -> termKey (dersin tekrar alındığı dönem)
+  let gCredits = 0, gPoints = 0, gCourses = 0, termCount = 0;
+
+  for (const t of terms) {
+    let credits = 0, points = 0, graded = 0;
+    const courses = state.terms[t.key]?.courses || [];
+    for (const c of courses) {
+      const v = gradedValue(c, smap);
+      if (!v) continue;
+      credits += v.credit;
+      points += v.credit * v.point;
+      graded++;
+
+      const code = normCode(c.code);
+      const latest = code ? latestByCode.get(code) : null;
+      if (latest && latest.courseId !== c.id) {
+        superseded.set(c.id, latest.termKey);
+        continue; // GANO'ya katılmaz
+      }
+      gCredits += v.credit;
+      gPoints += v.credit * v.point;
+      gCourses++;
+    }
+    if (graded) termCount++;
+    perTerm[t.key] = { credits, points, graded, total: courses.length, gpa: credits > 0 ? points / credits : null };
+  }
+
+  return {
+    perTerm,
+    superseded,
+    gano: gCredits > 0 ? gPoints / gCredits : null,
+    credits: gCredits,
+    courses: gCourses,
+    termCount,
+  };
+}
+
+/* ================= Biçimlendirme ================= */
+
+const fmtGpa = (n) => (n == null ? '–' : n.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
+const fmtNum = (n) => (+n || 0).toLocaleString('tr-TR', { maximumFractionDigits: 2 });
+
+function parseNum(str) {
+  const s = String(str).trim().replace(',', '.');
+  if (s === '') return '';
+  const n = Number(s);
+  return Number.isFinite(n) && n >= 0 ? n : NaN;
+}
+
+function maxPoint() {
+  return Math.max(0, ...state.scale.filter((s) => s.counts).map((s) => s.point)) || 4;
+}
+
+function gpaClass(gpa) {
+  if (gpa == null) return '';
+  const r = gpa / maxPoint();
+  return r >= 0.75 ? 'gpa-good' : r >= 0.5 ? 'gpa-mid' : 'gpa-bad';
+}
+
+/* ================= DOM yardımcıları ================= */
+
+const $ = (sel, root = document) => root.querySelector(sel);
+
+function el(tag, attrs = {}, children = []) {
+  const node = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (v == null || v === false) continue;
+    if (k === 'class') node.className = v;
+    else if (k === 'text') node.textContent = v;
+    else if (k in node && typeof v !== 'string') node[k] = v;
+    else node.setAttribute(k, v === true ? '' : v);
+  }
+  for (const ch of [].concat(children)) if (ch != null) node.append(ch);
+  return node;
+}
+
+const TRASH_SVG = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+
+function trashButton(label) {
+  const b = el('button', { class: 'icon-btn', type: 'button', 'aria-label': label, title: label });
+  b.innerHTML = TRASH_SVG;
+  return b;
+}
+
+let toastTimer;
+function toast(message, action) {
+  const t = $('#toast');
+  t.replaceChildren(el('span', { text: message }));
+  if (action) {
+    const b = el('button', { type: 'button', text: action.label });
+    b.addEventListener('click', () => {
+      t.hidden = true;
+      action.run();
+    });
+    t.append(b);
+  }
+  t.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => (t.hidden = true), action?.sticky ? 60000 : 5000);
+}
+
+/* ================= Dönemler ================= */
+
+const openTerms = new Set();
+(function initOpen() {
+  const withData = TERMS.filter((t) => hasCourses(t.key));
+  openTerms.add(withData.length ? withData[withData.length - 1].key : 'y1');
+})();
+
+function gradeSelect(value) {
+  const sel = el('select', { 'data-f': 'grade', 'aria-label': 'Harf notu' });
+  sel.append(el('option', { value: '', text: '—' }));
+  let found = value === '';
+  for (const s of state.scale) {
+    const opt = el('option', { value: s.id, text: s.letter || '?' });
+    if (s.id === value) { opt.selected = true; found = true; }
+    sel.append(opt);
+  }
+  if (!found) sel.value = '';
+  return sel;
+}
+
+function courseRow(termKey, c) {
+  const row = el('div', { class: 'course', 'data-id': c.id });
+  row.append(
+    el('input', { type: 'text', 'data-f': 'code', value: c.code, placeholder: 'Kod', 'aria-label': 'Ders kodu', autocapitalize: 'characters', spellcheck: 'false' }),
+    el('input', { type: 'text', 'data-f': 'name', value: c.name, placeholder: 'Ders adı', 'aria-label': 'Ders adı' }),
+    el('input', { type: 'text', 'data-f': 'credit', value: c.credit === '' ? '' : String(c.credit).replace('.', ','), placeholder: state.settings.unit, inputmode: 'decimal', 'aria-label': state.settings.unit }),
+    gradeSelect(c.grade),
+    trashButton('Dersi sil'),
+    el('div', { class: 'note', hidden: true }),
+  );
+  return row;
+}
+
+function renderTerms() {
+  const list = $('#termList');
+  const tpl = $('#termTpl');
+  list.replaceChildren();
+  let lastYear = 0;
+
+  for (const t of visibleTerms()) {
+    if (t.year !== lastYear) {
+      list.append(el('h3', { class: 'year-label', text: t.year + '. Sınıf' }));
+      lastYear = t.year;
+    }
+    const node = tpl.content.firstElementChild.cloneNode(true);
+    node.dataset.term = t.key;
+    if (t.summer) node.classList.add('summer');
+    $('.term-name', node).textContent = t.name;
+    const season = $('.term-season', node);
+    season.textContent = t.season;
+    season.classList.add(t.cls);
+    $('.unit-label', node).textContent = state.settings.unit;
+
+    const open = openTerms.has(t.key);
+    $('.term-head', node).setAttribute('aria-expanded', String(open));
+    $('.term-body', node).hidden = !open;
+
+    const courses = coursesOf(t.key);
+    const box = $('.courses', node);
+    if (courses.length) {
+      for (const c of courses) box.append(courseRow(t.key, c));
+    } else {
+      box.append(el('div', { class: 'empty-courses', text: 'Bu dönem için henüz ders eklenmedi.' }));
+    }
+    list.append(node);
+  }
+  refreshStats();
+}
+
+function refreshStats() {
+  const r = compute();
+
+  // Özet
+  $('#ganoValue').textContent = fmtGpa(r.gano);
+  $('#totalCredits').textContent = fmtNum(r.credits);
+  $('#totalCourses').textContent = r.courses;
+  $('#totalTerms').textContent = r.termCount;
+
+  // Dönem başlıkları
+  for (const node of document.querySelectorAll('.term')) {
+    const key = node.dataset.term;
+    const s = r.perTerm[key];
+    if (!s) continue;
+    const gpaEl = $('.term-gpa', node);
+    gpaEl.textContent = s.gpa == null ? '–' : fmtGpa(s.gpa);
+    gpaEl.className = 'term-gpa ' + (s.gpa == null ? 'none' : gpaClass(s.gpa));
+    gpaEl.title = 'Dönem ortalaması';
+    $('.term-credits', node).textContent = s.total ? `${s.total} ders · ${fmtNum(s.credits)} ${state.settings.unit}` : '';
+    $('.term-summary', node).textContent = s.gpa == null
+      ? ''
+      : `DNO ${fmtGpa(s.gpa)} · ${fmtNum(s.credits)} ${state.settings.unit} · ${fmtNum(s.points)} puan`;
+
+    for (const row of node.querySelectorAll('.course')) {
+      const note = $('.note', row);
+      const by = r.superseded.get(row.dataset.id);
+      row.classList.toggle('repeated', !!by);
+      note.hidden = !by;
+      note.textContent = by ? `Bu ders ${TERM_BY_KEY[by].name} döneminde tekrar alındı; GANO’ya son not katılır.` : '';
+    }
+  }
+
+  // Grafik
+  const trend = $('#trend');
+  trend.replaceChildren();
+  const max = maxPoint();
+  const items = visibleTerms().filter((t) => !t.summer || r.perTerm[t.key]?.gpa != null);
+  if (items.some((t) => r.perTerm[t.key]?.gpa != null)) {
+    for (const t of items) {
+      const g = r.perTerm[t.key]?.gpa;
+      const h = g == null ? 3 : Math.max(3, (g / max) * 52);
+      trend.append(
+        el('div', { class: 'trend-bar', title: `${t.name} (${t.season}): ${fmtGpa(g)}` }, [
+          el('span', { class: 'val', text: g == null ? '' : fmtGpa(g) }),
+          el('div', { class: 'bar' + (g == null ? ' empty' : ''), style: `height:${h}px` }),
+          el('span', { class: 'lbl', text: t.short }),
+        ]),
+      );
+    }
+  }
+}
+
+function findCourse(termKey, id) {
+  return coursesOf(termKey).find((c) => c.id === id);
+}
+
+function setupTermEvents() {
+  const list = $('#termList');
+
+  list.addEventListener('click', (e) => {
+    const termNode = e.target.closest('.term');
+    if (!termNode) return;
+    const key = termNode.dataset.term;
+
+    const head = e.target.closest('.term-head');
+    if (head) {
+      const open = head.getAttribute('aria-expanded') !== 'true';
+      head.setAttribute('aria-expanded', String(open));
+      $('.term-body', termNode).hidden = !open;
+      open ? openTerms.add(key) : openTerms.delete(key);
+      return;
+    }
+
+    if (e.target.closest('.add-course')) {
+      const c = { id: uid(), code: '', name: '', credit: '', grade: '' };
+      coursesOf(key).push(c);
+      save();
+      renderTerms();
+      $(`.course[data-id="${c.id}"] [data-f="code"]`)?.focus();
+      return;
+    }
+
+    const del = e.target.closest('.course .icon-btn');
+    if (del) {
+      const id = del.closest('.course').dataset.id;
+      const courses = coursesOf(key);
+      const idx = courses.findIndex((c) => c.id === id);
+      if (idx < 0) return;
+      const [removed] = courses.splice(idx, 1);
+      save();
+      renderTerms();
+      toast(`“${removed.name || removed.code || 'Ders'}” silindi.`, {
+        label: 'Geri al',
+        run: () => {
+          coursesOf(key).splice(idx, 0, removed);
+          save();
+          renderTerms();
+        },
+      });
+    }
+  });
+
+  const onEdit = (e) => {
+    const input = e.target.closest('[data-f]');
+    const row = e.target.closest('.course');
+    if (!input || !row) return;
+    const key = row.closest('.term').dataset.term;
+    const c = findCourse(key, row.dataset.id);
+    if (!c) return;
+    const f = input.dataset.f;
+
+    if (f === 'credit') {
+      const n = parseNum(input.value);
+      input.setCustomValidity(Number.isNaN(n) ? 'Geçerli bir sayı girin' : '');
+      if (Number.isNaN(n)) return;
+      c.credit = n;
+    } else if (f === 'grade') {
+      c.grade = input.value;
+    } else {
+      c[f] = input.value;
+    }
+    save();
+    refreshStats();
+  };
+  list.addEventListener('input', onEdit);
+  list.addEventListener('change', onEdit);
+}
+
+/* ================= Harf notları ================= */
+
+function renderScale() {
+  const list = $('#scaleList');
+  list.replaceChildren();
+  for (const s of state.scale) {
+    list.append(
+      el('div', { class: 'scale-row', 'data-id': s.id }, [
+        el('input', { type: 'text', 'data-f': 'letter', value: s.letter, 'aria-label': 'Harf', maxlength: '12', spellcheck: 'false' }),
+        el('input', { type: 'text', 'data-f': 'point', value: String(s.point).replace('.', ','), inputmode: 'decimal', 'aria-label': 'Katsayı' }),
+        el('label', { class: 'chk' }, [el('input', { type: 'checkbox', 'data-f': 'counts', checked: s.counts, 'aria-label': 'Ortalamaya katılır' })]),
+        trashButton('Harfi sil'),
+      ]),
+    );
+  }
+}
+
+function usageCount(gradeId) {
+  let n = 0;
+  for (const t of Object.values(state.terms)) for (const c of t.courses) if (c.grade === gradeId) n++;
+  return n;
+}
+
+function setupScaleEvents() {
+  const list = $('#scaleList');
+  let dirty = false;
+
+  list.addEventListener('input', (e) => {
+    const row = e.target.closest('.scale-row');
+    const f = e.target.dataset.f;
+    if (!row || !f) return;
+    const s = state.scale.find((x) => x.id === row.dataset.id);
+    if (!s) return;
+    if (f === 'letter') s.letter = e.target.value.trim();
+    else if (f === 'point') {
+      const n = parseNum(e.target.value);
+      const bad = n === '' || Number.isNaN(n);
+      e.target.setCustomValidity(bad ? 'Geçerli bir sayı girin' : '');
+      if (bad) return;
+      s.point = n;
+    } else if (f === 'counts') s.counts = e.target.checked;
+    dirty = true;
+    save();
+    refreshStats();
+  });
+
+  list.addEventListener('click', (e) => {
+    const del = e.target.closest('.icon-btn');
+    if (!del) return;
+    const id = del.closest('.scale-row').dataset.id;
+    const used = usageCount(id);
+    if (used && !confirm(`Bu harf ${used} derste kullanılıyor. Silinirse bu derslerin notu boş kalır. Devam edilsin mi?`)) return;
+    state.scale = state.scale.filter((s) => s.id !== id);
+    save();
+    renderScale();
+    renderTerms();
+  });
+
+  // Sekme değişince ders listesindeki seçenekleri güncelle
+  document.addEventListener('tabchange', () => {
+    if (dirty) { dirty = false; renderTerms(); }
+  });
+
+  $('#addLetterBtn').addEventListener('click', () => {
+    state.scale.push({ id: uid(), letter: '', point: 0, counts: true });
+    save();
+    renderScale();
+    renderTerms();
+    const inputs = list.querySelectorAll('[data-f="letter"]');
+    inputs[inputs.length - 1]?.focus();
+  });
+
+  $('#resetScaleBtn').addEventListener('click', () => {
+    if (!confirm('Harf notları varsayılan değerlere döndürülsün mü?')) return;
+    state.scale = DEFAULT_SCALE.map((s) => ({ ...s }));
+    save();
+    renderScale();
+    renderTerms();
+    toast('Harf notları varsayılana döndürüldü.');
+  });
+}
+
+/* ================= Ayarlar ================= */
+
+function renderSettings() {
+  $('#optSummer').checked = state.settings.showSummer;
+  $('#optRepeat').checked = state.settings.repeatLatest;
+  $('#optUnit').value = state.settings.unit;
+}
+
+function setupSettingsEvents() {
+  $('#optSummer').addEventListener('change', (e) => {
+    state.settings.showSummer = e.target.checked;
+    save();
+    renderTerms();
+  });
+  $('#optRepeat').addEventListener('change', (e) => {
+    state.settings.repeatLatest = e.target.checked;
+    save();
+    refreshStats();
+  });
+  $('#optUnit').addEventListener('change', (e) => {
+    state.settings.unit = e.target.value;
+    save();
+    renderTerms();
+  });
+
+  $('#exportBtn').addEventListener('click', () => {
+    const data = JSON.stringify({ app: 'gano-hesaplayici', exportedAt: new Date().toISOString(), ...state }, null, 2);
+    const blob = new Blob([data], { type: 'application/json' });
+    const a = el('a', { href: URL.createObjectURL(blob), download: `gano-yedek-${new Date().toISOString().slice(0, 10)}.json` });
+    document.body.append(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  });
+
+  $('#importFile').addEventListener('change', async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    try {
+      const parsed = JSON.parse(await file.text());
+      if (!parsed || typeof parsed !== 'object' || !parsed.terms) throw new Error('format');
+      if (!confirm('Mevcut verilerin yerine yedekteki veriler yüklensin mi?')) return;
+      state = normalizeState(parsed);
+      save();
+      renderAll();
+      toast('Yedek içe aktarıldı.');
+    } catch {
+      toast('Dosya okunamadı. Geçerli bir GANO yedeği seçin.');
+    }
+  });
+
+  $('#wipeBtn').addEventListener('click', () => {
+    if (!confirm('Tüm dersler ve ayarlar silinecek. Emin misiniz?')) return;
+    state = defaultState();
+    save();
+    openTerms.clear();
+    openTerms.add('y1');
+    renderAll();
+    toast('Tüm veriler silindi.');
+  });
+}
+
+/* ================= Sekmeler ================= */
+
+function setupTabs() {
+  const tabs = document.querySelectorAll('.tab');
+  tabs.forEach((tab) =>
+    tab.addEventListener('click', () => {
+      tabs.forEach((t) => {
+        const on = t === tab;
+        t.classList.toggle('active', on);
+        t.setAttribute('aria-selected', String(on));
+        $('#tab-' + t.dataset.tab).hidden = !on;
+      });
+      document.dispatchEvent(new CustomEvent('tabchange', { detail: tab.dataset.tab }));
+    }),
+  );
+}
+
+/* ================= Başka sekmede değişiklik ================= */
+
+window.addEventListener('storage', (e) => {
+  if (e.key !== STORAGE_KEY) return;
+  state = loadState();
+  renderAll();
+});
+
+/* ================= PWA ================= */
+
+function setupPwa() {
+  let deferred;
+  const btn = $('#installBtn');
+  window.addEventListener('beforeinstallprompt', (e) => {
+    e.preventDefault();
+    deferred = e;
+    btn.hidden = false;
+  });
+  btn.addEventListener('click', async () => {
+    if (!deferred) return;
+    deferred.prompt();
+    await deferred.userChoice;
+    deferred = null;
+    btn.hidden = true;
+  });
+  window.addEventListener('appinstalled', () => (btn.hidden = true));
+
+  if (!('serviceWorker' in navigator) || location.protocol === 'file:') return;
+
+  let refreshing = false;
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (refreshing) return;
+    refreshing = true;
+    location.reload();
+  });
+
+  window.addEventListener('load', async () => {
+    try {
+      const reg = await navigator.serviceWorker.register('sw.js');
+      const offerUpdate = (worker) =>
+        toast('Yeni sürüm hazır.', { label: 'Güncelle', sticky: true, run: () => worker.postMessage('skipWaiting') });
+
+      if (reg.waiting && navigator.serviceWorker.controller) offerUpdate(reg.waiting);
+      reg.addEventListener('updatefound', () => {
+        const w = reg.installing;
+        w?.addEventListener('statechange', () => {
+          if (w.state === 'installed' && navigator.serviceWorker.controller) offerUpdate(w);
+        });
+      });
+    } catch (err) {
+      console.warn('Service worker kaydedilemedi', err);
+    }
+  });
+}
+
+/* ================= Başlat ================= */
+
+function renderAll() {
+  renderSettings();
+  renderScale();
+  renderTerms();
+}
+
+setupTabs();
+setupTermEvents();
+setupScaleEvents();
+setupSettingsEvents();
+setupPwa();
+renderAll();
