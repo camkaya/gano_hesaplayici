@@ -504,6 +504,13 @@ select:has(option[value=""]:checked) { color: var(--muted); }
 .goal-gain { font-size: .82rem; font-weight: 700; color: var(--good); text-align: right; white-space: nowrap; }
 .goal-row select { padding: 7px 8px; }
 .goal-retake-out { grid-column: 1 / -1; font-size: .82rem; color: var(--good); text-align: right; margin-top: -2px; }
+.goal-row.blocked { background: transparent; border-style: dashed; opacity: .55; }
+.goal-row.blocked .goal-name { cursor: default; }
+.goal-row.blocked .goal-retake-out { color: var(--muted); }
+.goal-term { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 4px; }
+.mini-season { font-size: .66rem; padding: 0 6px; }
+.goal-retake-intro { margin: 0 0 8px !important; font-size: .88rem; font-weight: 600; }
+.goal-sub { font-size: .9rem; color: var(--muted); margin: 14px 0 6px; }
 .goal-retake-out strong { font-size: .95rem; font-variant-numeric: tabular-nums; }
 .tag { font-size: .66rem; font-weight: 700; padding: 1px 6px; border-radius: 999px; background: var(--primary-soft); color: var(--primary-dark); }
 .tag-retake { background: #fbf0dc; color: #a8742a; }

@@ -78,6 +78,29 @@ function defaultScope() {
   return next ? next.t.key : SCOPE_ALL;
 }
 
+/**
+ * Ders tekrar alınabilir mi? Dersler yalnızca açıldıkları dönemde (Güz/Bahar) verilir:
+ * planlanan yarıyıl ile aynı dönemde ve ondan önceki bir yarıyılda alınmış olmalı.
+ * Döner: null (alınabilir) ya da nedenini anlatan metin.
+ */
+function retakeBlock(c) {
+  if (planner.scope === SCOPE_ALL) return null;
+  const t = TERM_BY_KEY[planner.scope];
+  if (!t) return null;
+  if (c.term.season !== t.season) return `Yalnızca ${c.term.season} yarıyıllarında tekrar alınabilir.`;
+  if (TERMS.indexOf(c.term) >= TERMS.indexOf(t)) return `${t.name} sonrasında alınan bir ders.`;
+  return null;
+}
+
+/** Yarıyıl adı ve dönem etiketi (ör. "1. Yarıyıl [Güz]") */
+function termLabel(t, extra) {
+  return el('small', { class: 'muted goal-term' }, [
+    t.name,
+    el('span', { class: 'term-season mini-season ' + t.cls, text: t.season }),
+    extra ? ' · ' + extra : null,
+  ]);
+}
+
 const isIncluded = (p) => (planner.include.has(p.id) ? planner.include.get(p.id) : !p.elective);
 
 function planItems(pending, counted) {
@@ -208,7 +231,10 @@ function renderGoal(replan = true) {
 
   const pending = pendingCourses(planner.scope);
   // Artık var olmayan derslere ait seçimleri temizle
-  for (const id of planner.retakes) if (!counted.some((c) => c.id === id)) planner.retakes.delete(id);
+  for (const id of planner.retakes) {
+    const c = counted.find((x) => x.id === id);
+    if (!c || retakeBlock(c)) planner.retakes.delete(id); // silinmiş ya da bu yarıyılda alınamayan ders
+  }
   const items = planItems(pending, counted);
   const base = baseTotals(counted, items);
 
@@ -236,7 +262,7 @@ function renderGoal(replan = true) {
   const headline = el('div', { class: 'goal-headline' });
   if (!pending.length && !items.length) {
     headline.classList.add('info');
-    headline.append(el('strong', { text: 'Bu kapsamda notu girilmemiş ders yok.' }), el('span', { text: 'Başka bir yarıyıl seçin ya da aşağıdan not yükseltme önerilerini plana ekleyin.' }));
+    headline.append(el('strong', { text: 'Bu kapsamda notu girilmemiş ders yok.' }), el('span', { text: 'Başka bir yarıyıl seçin ya da aşağıdaki yükseltilebilecek derslerden plana ekleyin.' }));
   } else if (!items.length) {
     headline.classList.add('info');
     headline.append(el('strong', { text: 'Plana ders seçin.' }), el('span', { text: 'Bu dönem alacağınız dersleri işaretleyin.' }));
@@ -245,7 +271,7 @@ function renderGoal(replan = true) {
     headline.classList.add('bad');
     headline.append(
       el('strong', { text: 'Bu derslerle hedefe ulaşılamıyor.' }),
-      el('span', { text: `Hepsinden ${grades[grades.length - 1]?.letter || 'en yüksek not'} alsanız bile GANO’nuz en fazla ${fmtGpa(best)} olur. Aşağıdaki not yükseltme önerilerinden ders ekleyin ya da kapsamı “Kalan bütün dersler” yapın.` }),
+      el('span', { text: `Hepsinden ${grades[grades.length - 1]?.letter || 'en yüksek not'} alsanız bile GANO’nuz en fazla ${fmtGpa(best)} olur. Aşağıdaki yükseltilebilecek derslerden ekleyin ya da kapsamı “Kalan bütün dersler” yapın.` }),
     );
   } else if (plan.status === 'easy') {
     const low = grades[0];
@@ -268,9 +294,7 @@ function renderGoal(replan = true) {
   const rowFor = (p) => {
     const isRetake = p.kind === 'retake';
     const on = isRetake || isIncluded(p);
-    const meta = [];
-    if (planner.scope === SCOPE_ALL || isRetake) meta.push(p.term.name);
-    if (isRetake) meta.push(`şu anki not ${p.from.letter}`);
+    const showTerm = planner.scope === SCOPE_ALL || isRetake;
     return el('div', { class: 'goal-row' + (on ? '' : ' off') }, [
       el('label', { class: 'goal-name' }, [
         el('input', { type: 'checkbox', 'data-act': isRetake ? 'retake' : 'include', 'data-id': isRetake ? p.id.slice(2) : p.id, checked: on }),
@@ -278,7 +302,7 @@ function renderGoal(replan = true) {
           el('span', { class: 'goal-course', text: p.name }),
           p.elective ? el('span', { class: 'tag', text: 'Seçmeli' }) : null,
           isRetake ? el('span', { class: 'tag tag-retake', text: 'Yükseltme' }) : null,
-          meta.length ? el('small', { class: 'muted', text: meta.join(' · ') }) : null,
+          showTerm ? termLabel(p.term, isRetake ? `şu anki not ${p.from.letter}` : null) : null,
         ]),
       ]),
       el('span', { class: 'goal-uk', text: `${fmtNum(p.credit)} ${UNIT}` }),
@@ -327,7 +351,7 @@ function renderGoal(replan = true) {
   renderRetakes(counted, pending, target);
 }
 
-/** Not yükseltme önerileri: GANO'ya en çok katkı yapacak dersler. */
+/** Yükseltilebilecek dersler: GANO'ya en çok katkı yapacak dersler; bu yarıyılda alınamayanlar gri. */
 function renderRetakes(counted, pending, target) {
   const box = $('#goalRetakes');
   box.replaceChildren();
@@ -339,45 +363,56 @@ function renderRetakes(counted, pending, target) {
     .filter((c) => c.point < max && !pendingKeys.has(c.key))
     .map((c) => ({ ...c, gain: (totalP - c.credit * c.point + c.credit * max) / totalC - totalP / totalC }))
     .sort((a, b) => b.gain - a.gain || a.point - b.point)
-    .slice(0, 10);
+    .map((c) => ({ ...c, block: retakeBlock(c) }));
 
   if (!cands.length) {
-    box.append(el('p', { class: 'muted', text: counted.length ? 'Yükseltilebilecek ders yok: bütün notlarınız en yüksek seviyede.' : 'Notu girilmiş ders olduğunda burada yükseltme önerileri görünür.' }));
+    box.append(el('p', { class: 'muted', text: counted.length ? 'Yükseltilebilecek ders yok: bütün notlarınız en yüksek seviyede.' : 'Notu girilmiş ders olduğunda burada yükseltilebilecek dersler görünür.' }));
     return;
   }
-  const list = el('div', { class: 'goal-list' });
+  const open = cands.filter((c) => !c.block).slice(0, 10);
+  const blocked = cands.filter((c) => c.block).slice(0, 10);
   const now = totalP / totalC;
-  for (const c of cands) {
-    const on = planner.retakes.has(c.id);
+  const rowFor = (c) => {
+    const on = !c.block && planner.retakes.has(c.id);
     const better = [...state.scale].filter((g) => g.point > c.point).sort((a, b) => b.point - a.point);
     if (!better.some((g) => g.id === planner.retakeGrade.get(c.id))) planner.retakeGrade.set(c.id, better[0].id);
-    const sel = el('select', { 'data-act': 'retake-grade', 'data-id': c.id, 'aria-label': 'Tekrar alınca beklenen not' });
+    const sel = el('select', { 'data-act': 'retake-grade', 'data-id': c.id, 'aria-label': 'Tekrar alınca beklenen not', disabled: !!c.block });
     for (const g of better) sel.append(el('option', { value: g.id, text: g.letter, selected: planner.retakeGrade.get(c.id) === g.id }));
     const out = el('span', { class: 'goal-retake-out' });
     const showOut = () => {
+      if (c.block) return out.replaceChildren(c.block);
       const g = better.find((x) => x.id === sel.value) || better[0];
       const next = (totalP - c.credit * c.point + c.credit * g.point) / totalC;
       out.replaceChildren('Bu notla GANO ', el('strong', { text: fmtGpa(next) }), ` (+${fmtGpa(next - now)})`);
     };
     sel.addEventListener('change', () => { planner.retakeGrade.set(c.id, sel.value); showOut(); });
     showOut();
-    list.append(
-      el('div', { class: 'goal-row goal-retake' + (on ? ' picked' : '') }, [
-        el('label', { class: 'goal-name' }, [
-          el('input', { type: 'checkbox', 'data-act': 'retake', 'data-id': c.id, checked: on }),
-          el('span', {}, [
-            el('span', { class: 'goal-course', text: c.name }),
-            el('small', { class: 'muted', text: `${c.term.name} · şu anki not ${c.grade.letter}` }),
-          ]),
+    return el('div', { class: 'goal-row goal-retake' + (on ? ' picked' : '') + (c.block ? ' blocked' : '') }, [
+      el('label', { class: 'goal-name' }, [
+        el('input', { type: 'checkbox', 'data-act': 'retake', 'data-id': c.id, checked: on, disabled: !!c.block }),
+        el('span', {}, [
+          el('span', { class: 'goal-course', text: c.name }),
+          termLabel(c.term, `şu anki not ${c.grade.letter}`),
         ]),
-        el('span', { class: 'goal-uk', text: `${fmtNum(c.credit)} ${UNIT}` }),
-        sel,
-        out,
       ]),
+      el('span', { class: 'goal-uk', text: `${fmtNum(c.credit)} ${UNIT}` }),
+      sel,
+      out,
+    ]);
+  };
+  const scopeTerm = TERM_BY_KEY[planner.scope];
+  if (scopeTerm) {
+    box.append(el('p', { class: 'goal-retake-intro', text: `${scopeTerm.name} (${scopeTerm.season}) döneminde tekrar alabileceğiniz dersler:` }));
+  }
+  if (open.length) box.append(el('div', { class: 'goal-list' }, open.map(rowFor)));
+  else box.append(el('p', { class: 'muted small', text: 'Bu yarıyılda tekrar alabileceğiniz, notu yükseltilebilecek ders yok.' }));
+  if (blocked.length) {
+    box.append(
+      el('h3', { class: 'goal-sub', text: `${scopeTerm.season === 'Güz' ? 'Bahar' : 'Güz'} döneminde açılan dersler` }),
+      el('div', { class: 'goal-list' }, blocked.map(rowFor)),
     );
   }
-  box.append(list);
-  box.append(el('p', { class: 'muted small', text: 'Notu değiştirerek o dersi tekrar alırsanız GANO’nuzun kaç olacağını görebilirsiniz. İşaretlediğiniz ders plana eklenir; tekrar aldığınızda GANO’ya yalnızca son notunuz katılır. Dersleri yükseltme kuralları üniversitenize göre değişebilir.' }));
+  box.append(el('p', { class: 'muted small', text: 'Notu değiştirerek o dersi tekrar alırsanız GANO’nuzun kaç olacağını görebilirsiniz. Dersler yalnızca açıldıkları dönemde (Güz/Bahar) tekrar alınabilir. İşaretlediğiniz ders plana eklenir; tekrar aldığınızda GANO’ya yalnızca son notunuz katılır. Dersleri yükseltme kuralları üniversitenize göre değişebilir.' }));
 }
 
 function setupGoal() {
