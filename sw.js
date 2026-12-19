@@ -1,5 +1,5 @@
 // Sürümü her yayında artırın: eski önbellek temizlenir ve kullanıcıya "Güncelle" bildirimi çıkar.
-const CACHE = 'gano-v9';
+const CACHE = 'gano-v10';
 const ASSETS = [
   './',
   './index.html',
