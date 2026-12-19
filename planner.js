@@ -204,7 +204,6 @@ function transferTargets() {
   const t = TERM_BY_KEY[scope];
   if (!t) return;
   const items = planItems(pendingCourses(scope));
-  const before = JSON.stringify(state.terms);
   let n = 0;
   for (const i of items) {
     const g = planner.expected.get(i.id);
@@ -217,15 +216,7 @@ function transferTargets() {
   save();
   renderTerms();
   renderGoal(false);
-  toast(`${n} dersin hedef notu ${t.name}’a aktarıldı.`, {
-    label: 'Geri al',
-    run: () => {
-      state.terms = JSON.parse(before);
-      save();
-      renderTerms();
-      renderGoal(false);
-    },
-  });
+  toast(`${n} dersin hedef notu ${t.name}’a aktarıldı.`, { label: 'Görüntüle', run: () => goToTerm(scope) });
 }
 
 /** Plandaki dersler: seçilen yarıyılın notu girilmemiş dersleri. Yükseltme varsayımları plana girmez. */
@@ -350,6 +341,7 @@ function expectedSelect(itemId) {
 function renderGoal(replan = true) {
   const counted = countedCourses();
   const target = goalTarget();
+  $('#goalCurrent').textContent = fmtGpa(compute().gano);
 
   // Kapsam
   const opts = scopeOptions();

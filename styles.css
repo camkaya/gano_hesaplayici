@@ -243,20 +243,11 @@ a { color: var(--primary); }
   gap: 6px;
   align-items: center;
 }
-.term.has-targets .course-head, .term.has-targets .course { grid-template-columns: minmax(0, 1fr) 4.2rem 4.6rem 6.4rem 4.6rem 2.4rem; }
-.course-head .h-target, .course .cell-target { display: none; }
-.term.has-targets .course-head .h-target { display: block; }
-.term.has-targets .course .cell-target { display: flex; justify-content: center; }
-.target-chip {
-  font-size: .75rem;
-  font-weight: 700;
-  white-space: nowrap;
-  padding: 4px 8px;
-  border-radius: 999px;
-  background: #fff1a8;
-  border: 1px solid #ecd36a;
-  color: #725a00;
-}
+/* Hedef not: not kutusunda sarı gösterilir */
+.cell-grade.is-target select { background: #fff1a8; border-color: #ecd36a; color: #725a00; font-weight: 700; }
+.cell-grade.is-target .mini { color: #8a6d00; }
+.btn.confirm-targets { background: #f2d65c; border-color: #e2c13f; color: #4d3d00; }
+.btn.confirm-targets:hover { background: #ecca45; }
 .course-head {
   font-size: .72rem;
   font-weight: 700;
@@ -364,10 +355,6 @@ select:has(option[value=""]:checked) { color: var(--muted); }
     grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr) minmax(0, 1.35fr) 2.4rem;
     grid-template-areas: "name name name name" "credit akts grade del";
   }
-  .term.has-targets .course { grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr) minmax(0, 1.35fr) 2.4rem; }
-  .term.has-targets .course:not(.has-target) .cell-target { display: none; }
-  .term.has-targets .course.has-target { grid-template-areas: "name name name name" "credit akts grade del" "tgt tgt tgt tgt"; }
-  .term.has-targets .course .cell-target { grid-area: tgt; justify-content: flex-end; margin-top: -2px; }
   .course {
     row-gap: 8px;
     background: var(--surface);
@@ -524,7 +511,8 @@ select:has(option[value=""]:checked) { color: var(--muted); }
 .welcome-pkg .pkg-info { margin: 8px 0 0 !important; }
 
 /* Hedef asistanı */
-.goal-form { display: grid; grid-template-columns: minmax(0, 10rem) minmax(0, 1fr); gap: 10px; }
+.goal-form { display: grid; grid-template-columns: minmax(0, 8.5rem) minmax(0, 8.5rem) minmax(0, 1fr); gap: 10px; }
+.goal-current { display: block; font-size: 1.2rem; font-weight: 700; text-align: center; padding: 9px 10px; border-radius: 10px; border: 1px solid transparent; background: var(--blue-wash); color: var(--primary-dark); font-variant-numeric: tabular-nums; line-height: 1.35; }
 .goal-form .field { display: grid; gap: 6px; font-size: .85rem; font-weight: 600; color: var(--muted); }
 #goalTarget { font-size: 1.2rem; font-weight: 700; text-align: center; color: var(--primary-dark); }
 .goal-msg { margin: 0 !important; color: var(--muted); }
@@ -600,7 +588,8 @@ select:has(option[value=""]:checked) { color: var(--muted); }
 .goal-proj-status { font-weight: 700; font-size: .9rem; }
 
 @media (max-width: 560px) {
-  .goal-form { grid-template-columns: minmax(0, 7.5rem) minmax(0, 1fr); }
+  .goal-form { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .goal-form .goal-plan { grid-column: 1 / -1; }
   .goal-row { grid-template-columns: minmax(0, 1fr) 5.6rem; grid-template-areas: "name name" "uk sel"; }
   .goal-row.off { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "name uk"; }
   .goal-row.off .goal-uk { padding-left: 0; text-align: right; }

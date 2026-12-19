@@ -105,7 +105,8 @@ function normalizeState(raw) {
             if (c.code) course.code = String(c.code).slice(0, 20); // paket dersleri (görünmez)
             if (c.elective) course.elective = true;
             if (c.elective && c.taken) course.taken = true; // bu dönem alınan seçmeli
-            if (c.target) course.target = String(c.target); // Hedef sekmesinden aktarılan hedef not
+            // Hedef sekmesinden aktarılan hedef not: gerçek not girilene (ya da onaylanana) kadar geçerli
+            if (c.target && !course.grade && !isPassFail(course)) course.target = String(c.target);
             // Sürüm 4: AKTS eklendi; daha önce eklenen paket derslerinin AKTS'si paketten doldurulur
             if ((raw.version || 1) < 4 && c.akts == null) course.akts = packageEcts(course);
             return course;
@@ -349,9 +350,16 @@ function gradeSelect(value, passFail = false) {
   return sel;
 }
 
+/** Ders hedef modunda mı: notu girilmemiş ve Hedef sekmesinden hedef not aktarılmış */
+function hasTarget(c) {
+  return !c.grade && !!c.target && !isPassFail(c) && state.scale.some((g) => g.id === c.target);
+}
+
 function courseRow(termKey, c) {
-  const target = c.target ? state.scale.find((g) => g.id === c.target) : null;
-  const row = el('div', { class: 'course' + (c.elective ? ' elective' : '') + (target ? ' has-target' : ''), 'data-id': c.id });
+  const target = hasTarget(c);
+  const gradeSel = gradeSelect(target ? c.target : c.grade, isPassFail(c));
+  if (target) gradeSel.title = 'Hedef not: değiştirebilirsiniz; “Hedefleri onayla” ile nota dönüşür.';
+  const row = el('div', { class: 'course' + (c.elective ? ' elective' : ''), 'data-id': c.id });
   row.append(
     el('div', { class: 'cell-name' }, [
       el('div', { class: 'name-text', title: c.name, text: c.name || 'Adsız ders' }),
@@ -371,8 +379,7 @@ function courseRow(termKey, c) {
       el('span', { class: 'mini', text: 'AKTS' }),
       el('span', { class: 'num-text', title: 'AKTS', text: c.akts === '' || c.akts == null ? '–' : fmtNum(c.akts) }),
     ]),
-    el('label', { class: 'cell cell-grade' }, [el('span', { class: 'mini', text: 'Not' }), gradeSelect(c.grade, isPassFail(c))]),
-    el('span', { class: 'cell-target' }, target ? [el('span', { class: 'target-chip', title: 'Hedef sekmesinden aktarılan hedef not', text: `Hedef ${target.letter}` })] : []),
+    el('label', { class: 'cell cell-grade' + (target ? ' is-target' : '') }, [el('span', { class: 'mini', text: target ? 'Hedef' : 'Not' }), gradeSel]),
     trashButton('Dersi sil'),
     el('div', { class: 'note', hidden: true }),
   );
@@ -466,9 +473,6 @@ function renderTerms() {
 
     const courses = coursesOf(t.key);
     const box = $('.courses', node);
-    const hasTargets = courses.some((c) => c.target && state.scale.some((g) => g.id === c.target));
-    node.classList.toggle('has-targets', hasTargets);
-    $('.clear-targets', node).hidden = !hasTargets;
     if (courses.length) {
       for (const c of courses) box.append(courseRow(t.key, c));
     } else {
@@ -496,6 +500,11 @@ function refreshStats() {
     gpaEl.className = 'term-gpa ' + (s.gpa == null ? 'none' : gpaClass(s.gpa));
     gpaEl.title = 'Dönem ortalaması';
     renderTermEcts(node, s);
+    const targets = (state.terms[key]?.courses || []).filter(hasTarget).length;
+    const confirmBtn = $('.confirm-targets', node);
+    confirmBtn.hidden = !targets;
+    confirmBtn.textContent = `Hedefleri onayla (${targets})`;
+    $('.clear-targets', node).hidden = !targets;
     const ungraded = (state.terms[key]?.courses || []).filter((c) => c.elective && !c.grade && !c.taken).length;
     const pruneBtn = $('.prune-electives', node);
     pruneBtn.hidden = !ungraded;
@@ -588,6 +597,30 @@ function setupTermEvents() {
       return;
     }
 
+    if (e.target.closest('.confirm-targets')) {
+      // Hedef notlar gerçek nota dönüşür
+      const before = JSON.stringify(state.terms[key].courses);
+      let n = 0;
+      for (const c of coursesOf(key)) {
+        if (!hasTarget(c)) continue;
+        c.grade = c.target;
+        delete c.target;
+        if (c.elective) c.taken = true;
+        n++;
+      }
+      save();
+      renderTerms();
+      toast(`${n} hedef, not olarak kaydedildi.`, {
+        label: 'Geri al',
+        run: () => {
+          state.terms[key].courses = JSON.parse(before);
+          save();
+          renderTerms();
+        },
+      });
+      return;
+    }
+
     if (e.target.closest('.clear-targets')) {
       const before = JSON.stringify(state.terms[key].courses);
       for (const c of coursesOf(key)) delete c.target;
@@ -644,6 +677,17 @@ function setupTermEvents() {
       if (input.checked) c.taken = true;
       else delete c.taken;
       input.closest('.badge-pick').classList.toggle('on', input.checked);
+    } else if (f === 'grade' && input.closest('.cell-grade').classList.contains('is-target')) {
+      // Hedef modunda seçim hedefi değiştirir; boş seçilirse hedef kalkar
+      const cell = input.closest('.cell-grade');
+      if (input.value) {
+        c.target = input.value;
+      } else {
+        delete c.target;
+        cell.classList.remove('is-target');
+        cell.querySelector('.mini').textContent = 'Not';
+        input.removeAttribute('title');
+      }
     } else if (f === 'grade') {
       c.grade = input.value;
       if (c.elective) {
