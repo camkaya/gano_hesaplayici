@@ -3,7 +3,7 @@
 /* ================= Sabitler ================= */
 
 const STORAGE_KEY = 'gano.v1';
-const DATA_VERSION = 2;
+const DATA_VERSION = 3;
 const UNIT = 'UK'; // Ulusal kredi
 
 const DEFAULT_SCALE = [
@@ -14,9 +14,10 @@ const DEFAULT_SCALE = [
   { id: 'CC', letter: 'CC', point: 2.0 },
   { id: 'DC', letter: 'DC', point: 1.5 },
   { id: 'DD', letter: 'DD', point: 1.0 },
+  { id: 'FF', letter: 'FF', point: 0.0 },
 ];
 // Eski varsayılan listede olup artık varsayılan olmayan notlar (hiçbir derste kullanılmıyorsa kaldırılır)
-const RETIRED_GRADES = new Set(['FD', 'FF']);
+const RETIRED_GRADES = new Set(['FD']);
 
 /** Dönemler: 1. yarıyıl Güz, 2. yarıyıl Bahar, 3. yarıyıl Güz ... 8. yarıyıl Bahar */
 const TERMS = Array.from({ length: 8 }, (_, i) => {
@@ -92,6 +93,10 @@ function normalizeState(raw) {
   }
   const used = new Set(Object.values(terms).flatMap((t) => t.courses.map((c) => c.grade)));
   scale = scale.filter((g) => !RETIRED_GRADES.has(g.id) || used.has(g.id));
+  // Sürüm 3: bir önceki sürümde listeden kalkan FF bir kereliğine geri eklenir
+  if ((raw.version || 1) < 3 && !scale.some((g) => g.id === 'FF' || g.letter.toUpperCase() === 'FF')) {
+    scale.push({ id: 'FF', letter: 'FF', point: 0 });
+  }
   if (!scale.length) scale = base.scale;
   return { version: DATA_VERSION, scale, terms };
 }
