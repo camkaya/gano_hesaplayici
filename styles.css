@@ -544,7 +544,9 @@ select:has(option[value=""]:checked) { color: var(--muted); }
 .goal-transfer > .btn { background: #f2d65c; border-color: #e2c13f; color: #4d3d00; }
 .goal-transfer > .btn:disabled { background: var(--surface-2); border-color: var(--border); color: var(--muted); cursor: not-allowed; }
 /* Harf notu uyarısı: mavi, çerçeveli düğme (AKTS uyarısından ayırt edilsin) */
-.goal-grades-missing { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; margin-top: 10px; font-size: .86rem; color: var(--primary-dark); background: var(--blue-wash); border: 1px solid #cfdcec; border-left: 4px solid var(--primary); border-radius: 10px; padding: 10px 12px; }
+.goal-grades-missing { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; margin: 0 0 12px; font-size: .86rem; color: var(--primary-dark); background: var(--blue-wash); border: 1px solid #cfdcec; border-left: 4px solid var(--primary); border-radius: 10px; padding: 10px 12px; }
+.goal-gate + .goal-grades-missing { margin: 10px 0 0; }
+.goal-transfer p { margin: 8px 0 0 !important; }
 .goal-grades-missing ul { margin: 0; padding-left: 18px; }
 .goal-grades-missing li { margin: 2px 0; }
 .goal-grades-missing .btn { background: #fffdf8; }

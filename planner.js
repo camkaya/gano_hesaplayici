@@ -114,7 +114,8 @@ function ectsStatus(scope, ects, openElectives) {
 }
 
 function scopeOptions() {
-  const opts = TERMS.filter((t) => pendingCourses(t.key).length).map((t) => ({ value: t.key, text: `${t.name} (${t.season})` }));
+  // Yalnızca planlanabilecek dersi (zorunlu ya da "Alıyorum" işaretli seçmeli) kalan yarıyıllar
+  const opts = TERMS.filter((t) => pendingCourses(t.key).some(isIncluded)).map((t) => ({ value: t.key, text: `${t.name} (${t.season})` }));
   opts.push({ value: SCOPE_ALL, text: 'Kalan bütün dersler' });
   return opts;
 }
@@ -126,7 +127,7 @@ function defaultScope() {
   TERMS.forEach((t, i) => {
     if ((state.terms[t.key]?.courses || []).some((c) => smap.has(c.grade))) last = i;
   });
-  const withPending = TERMS.map((t, i) => ({ t, i })).filter(({ t }) => pendingCourses(t.key).some((p) => !p.elective));
+  const withPending = TERMS.map((t, i) => ({ t, i })).filter(({ t }) => pendingCourses(t.key).some(isIncluded));
   const next = withPending.find(({ i }) => i > last) || withPending[0];
   return next ? next.t.key : SCOPE_ALL;
 }
@@ -181,20 +182,26 @@ function missingGrades(scope) {
   return out;
 }
 
+/** Harf notu uyarısı: önceki yarıyıllarda notu girilmemiş ders varsa (yoksa null). Her çizimde yeniden hesaplanır. */
+function gradesWarning(scope) {
+  if (!TERM_BY_KEY[scope]) return null;
+  const missing = missingGrades(scope);
+  if (!missing.length) return null;
+  return el('div', { class: 'goal-grades-missing' }, [
+    el('span', { class: 'goal-kind', text: 'Harf notu eksik' }),
+    el('strong', { text: 'Önceki yarıyıllarda harf notu girilmemiş dersler var. Hedef notları aktarabilmek için bu notları girin.' }),
+    el('ul', {}, missing.map((m) => el('li', { text: `${m.term.name}: ${m.n} dersin notu girilmemiş.` }))),
+    el('button', { class: 'btn btn-ghost btn-small', type: 'button', 'data-act': 'goto-term', 'data-term': missing[0].term.key, text: `${missing[0].term.name} notlarını gir` }),
+  ]);
+}
+
 function transferBox(scope, items) {
   const t = TERM_BY_KEY[scope];
   if (!t) return el('p', { class: 'muted small goal-transfer-note', text: 'Hedef notları döneme aktarmak için planda bir yarıyıl seçin.' });
-  const missing = missingGrades(scope);
+  const blocked = missingGrades(scope).length > 0;
   return el('div', { class: 'goal-transfer' }, [
-    el('button', { class: 'btn', type: 'button', 'data-act': 'transfer', disabled: missing.length > 0 || !items.length, text: `Hedef notları ${t.name}’a aktar` }),
-    missing.length
-      ? el('div', { class: 'goal-grades-missing' }, [
-          el('span', { class: 'goal-kind', text: 'Harf notu eksik' }),
-          el('strong', { text: 'Hedefleri aktarmak için önceki yarıyılların harf notlarını girin.' }),
-          el('ul', {}, missing.map((m) => el('li', { text: `${m.term.name}: ${m.n} dersin notu girilmemiş.` }))),
-          el('button', { class: 'btn btn-ghost btn-small', type: 'button', 'data-act': 'goto-term', 'data-term': missing[0].term.key, text: `${missing[0].term.name} notlarını gir` }),
-        ])
-      : null,
+    el('button', { class: 'btn', type: 'button', 'data-act': 'transfer', disabled: blocked || !items.length, text: `Hedef notları ${t.name}’a aktar` }),
+    blocked ? el('p', { class: 'muted small', text: 'Aktarmak için yukarıdaki harf notu uyarısını giderin.' }) : null,
   ]);
 }
 
@@ -202,7 +209,7 @@ function transferBox(scope, items) {
 function transferTargets() {
   const scope = planner.scope;
   const t = TERM_BY_KEY[scope];
-  if (!t) return;
+  if (!t || firstShortTerm(scope) || missingGrades(scope).length) return renderGoal(false); // koşullar artık sağlanmıyorsa aktarma
   const items = planItems(pendingCourses(scope));
   let n = 0;
   for (const i of items) {
@@ -380,16 +387,18 @@ function renderGoal(replan = true) {
 
   // Ön koşul: planlanan yarıyıl ve öncekilerin hepsinde 30 AKTS dolmuş olmalı
   const short = firstShortTerm(planner.scope);
+  const gradesBox = gradesWarning(planner.scope); // AKTS uyarısından bağımsız, her zaman gösterilir
   if (short) {
     const upTo = planner.scope === SCOPE_ALL ? 'bütün yarıyıllarda' : `${TERM_BY_KEY[planner.scope].name}’a kadar her yarıyılda (o yarıyıl dahil)`;
     box.append(
       el('div', { class: 'goal-gate' }, [
         el('span', { class: 'goal-kind', text: 'AKTS eksik' }),
         el('strong', { text: `Önce ${short.term.name}’ı tamamlayın.` }),
-        el('p', { text: `Hedef hesabı için Dönemler sekmesinde ${upTo} ${TERM_ECTS} AKTS dolmuş olmalı. ${short.term.name}’da ${fmtNum(short.ects)}/${TERM_ECTS} AKTS var; aldığınız seçmelileri “Alıyorum” ile işaretleyin, eksik dersleri ve AKTS’leri girin.` }),
+        el('p', { text: `Hedef hesabı için Dönemler sekmesinde ${upTo} ${TERM_ECTS} AKTS dolmuş olmalı. ${short.term.name}’da ${fmtNum(short.ects)}/${TERM_ECTS} AKTS var; aldığınız seçmelileri “Alıyorum” ile işaretleyin ya da eksik dersleri ekleyin.` }),
         el('button', { class: 'btn', type: 'button', 'data-act': 'goto-term', 'data-term': short.term.key, text: `${short.term.name}’a git` }),
       ]),
     );
+    if (gradesBox) box.append(gradesBox);
     retakesCard.hidden = true;
     return;
   }
@@ -453,6 +462,7 @@ function renderGoal(replan = true) {
     );
   }
   box.append(summary);
+  if (gradesBox) box.append(gradesBox);
   if (assumed.size) {
     const list = counted.filter((c) => assumed.has(c.id));
     box.append(

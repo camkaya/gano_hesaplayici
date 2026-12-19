@@ -1149,6 +1149,7 @@ window.addEventListener('storage', (e) => {
   if (e.key !== STORAGE_KEY) return;
   state = loadState();
   renderAll();
+  if (!$('#tab-goal').hidden) renderGoal(true);
 });
 
 /* ================= PWA ================= */
