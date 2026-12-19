@@ -5,8 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>GANO Hesaplayıcı</title>
   <meta name="description" content="Dönem ortalaması (DNO) ve genel ağırlıklı not ortalaması (GANO) hesaplayıcı. Çevrimdışı çalışır, veriler cihazınızda kalır.">
-  <meta name="theme-color" content="#1e40af" media="(prefers-color-scheme: light)">
-  <meta name="theme-color" content="#0f172a" media="(prefers-color-scheme: dark)">
+  <meta name="theme-color" content="#f6efe0">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
@@ -32,8 +31,8 @@
         <span class="summary-value" id="ganoValue">–</span>
       </div>
       <dl class="summary-stats">
-        <div><dt>Toplam kredi</dt><dd id="totalCredits">0</dd></div>
-        <div><dt>Ders sayısı</dt><dd id="totalCourses">0</dd></div>
+        <div><dt>Toplam UK</dt><dd id="totalCredits">0</dd></div>
+        <div><dt>Notlu ders</dt><dd id="totalCourses">0</dd></div>
         <div><dt>Dönem</dt><dd id="totalTerms">0</dd></div>
       </dl>
       <div class="trend" id="trend" aria-label="Dönem ortalamaları grafiği"></div>
@@ -57,15 +56,26 @@
     </nav>
 
     <section id="tab-terms" class="tab-panel" role="tabpanel">
+      <div class="card pkg-card pkg-start" id="pkgStart" hidden>
+        <h2>Müfredatınızı seçin</h2>
+        <p class="muted">Bölümünüzün bütün dersleri kredileriyle birlikte 8 yarıyıla yerleştirilir. Siz yalnızca aldığınız notları girersiniz; notu girilmeyen dersler ortalamaya katılmaz.</p>
+        <div class="pkg-picker">
+          <select class="pkg-select" aria-label="Müfredat paketi"></select>
+          <button class="btn pkg-apply" type="button">Dersleri ekle</button>
+        </div>
+        <p class="muted small pkg-info"></p>
+        <p class="muted small">Bölümünüz listede yoksa aşağıdan dönem dönem kendiniz ders ekleyebilirsiniz.</p>
+      </div>
       <div id="termList"></div>
+      <datalist id="courseNames"></datalist>
     </section>
 
     <section id="tab-scale" class="tab-panel" role="tabpanel" hidden>
       <div class="card">
         <h2>Harf notu karşılıkları</h2>
-        <p class="muted">Üniversitenizin not sistemine göre harfleri ve katsayılarını düzenleyin. “Ortalamaya katılır” işareti kaldırılan notlar (ör. Muaf, Geçti) krediye ve ortalamaya dahil edilmez.</p>
+        <p class="muted">Üniversitenizin not sistemine göre harfleri ve katsayılarını düzenleyin.</p>
         <div class="scale-head">
-          <span>Harf</span><span>Katsayı</span><span>Ortalamaya katılır</span><span></span>
+          <span>Harf</span><span>Katsayı</span><span></span>
         </div>
         <div id="scaleList"></div>
         <div class="row-actions">
@@ -76,23 +86,14 @@
     </section>
 
     <section id="tab-settings" class="tab-panel" role="tabpanel" hidden>
-      <div class="card">
-        <h2>Hesaplama</h2>
-        <label class="switch-row">
-          <input type="checkbox" id="optSummer">
-          <span><strong>Yaz okulu dönemlerini göster</strong><br><span class="muted">Her akademik yılın sonuna bir yaz dönemi ekler.</span></span>
-        </label>
-        <label class="switch-row">
-          <input type="checkbox" id="optRepeat">
-          <span><strong>Tekrar alınan derslerde son notu say</strong><br><span class="muted">Aynı ders kodu birden fazla dönemde varsa GANO’ya yalnızca en son alınan not katılır. Dönem ortalamaları etkilenmez.</span></span>
-        </label>
-        <label class="field">
-          <span>Ağırlık birimi</span>
-          <select id="optUnit">
-            <option value="AKTS">AKTS</option>
-            <option value="Kredi">Kredi</option>
-          </select>
-        </label>
+      <div class="card pkg-card">
+        <h2>Müfredat paketi</h2>
+        <p class="muted">Seçtiğiniz bölümün dersleri kredileriyle birlikte dönemlere eklenir.</p>
+        <div class="pkg-picker">
+          <select class="pkg-select" aria-label="Müfredat paketi"></select>
+          <button class="btn pkg-apply" type="button">Dersleri ekle</button>
+        </div>
+        <p class="muted small pkg-info"></p>
       </div>
 
       <div class="card" id="backupCard">
@@ -125,7 +126,7 @@
 
       <div class="card danger">
         <h2>Tüm verileri sil</h2>
-        <p class="muted">Bütün dersler ve ayarlar bu cihazdan silinir. Bu işlem geri alınamaz.</p>
+        <p class="muted">Bütün dersler ve harf notu ayarları bu cihazdan silinir. Bu işlem geri alınamaz.</p>
         <button class="btn btn-danger" id="wipeBtn">Verileri sil</button>
       </div>
     </section>
@@ -134,6 +135,19 @@
   </main>
 
   <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
+  <dialog id="pkgDialog" class="dialog">
+    <form method="dialog">
+      <h2>Müfredat nasıl eklensin?</h2>
+      <p class="muted">Bu cihazda zaten girilmiş dersler var.</p>
+      <div class="dialog-actions">
+        <button class="btn" value="merge">Eksik dersleri ekle</button>
+        <button class="btn btn-ghost" value="replace">Mevcut dersleri silip baştan ekle</button>
+        <button class="btn btn-ghost" value="cancel">Vazgeç</button>
+      </div>
+      <p class="muted small">“Eksik dersleri ekle” girdiğiniz notları korur; aynı adlı dersler tekrar eklenmez.</p>
+    </form>
+  </dialog>
 
   <template id="termTpl">
     <article class="term">
@@ -150,7 +164,7 @@
       </button>
       <div class="term-body" hidden>
         <div class="course-head">
-          <span>Kod</span><span>Ders adı</span><span class="unit-label">AKTS</span><span>Not</span><span></span>
+          <span>Ders adı</span><span title="Ulusal kredi">UK</span><span>Not</span><span></span>
         </div>
         <div class="courses"></div>
         <div class="term-foot">
@@ -161,6 +175,7 @@
     </article>
   </template>
 
+  <script src="packages.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

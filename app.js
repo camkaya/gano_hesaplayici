@@ -3,36 +3,30 @@
 /* ================= Sabitler ================= */
 
 const STORAGE_KEY = 'gano.v1';
-const DATA_VERSION = 1;
+const DATA_VERSION = 2;
+const UNIT = 'UK'; // Ulusal kredi
 
 const DEFAULT_SCALE = [
-  { id: 'AA', letter: 'AA', point: 4.0, counts: true },
-  { id: 'BA', letter: 'BA', point: 3.5, counts: true },
-  { id: 'BB', letter: 'BB', point: 3.0, counts: true },
-  { id: 'CB', letter: 'CB', point: 2.5, counts: true },
-  { id: 'CC', letter: 'CC', point: 2.0, counts: true },
-  { id: 'DC', letter: 'DC', point: 1.5, counts: true },
-  { id: 'DD', letter: 'DD', point: 1.0, counts: true },
-  { id: 'FD', letter: 'FD', point: 0.5, counts: true },
-  { id: 'FF', letter: 'FF', point: 0.0, counts: true },
-  { id: 'M', letter: 'Muaf', point: 0.0, counts: false },
+  { id: 'AA', letter: 'AA', point: 4.0 },
+  { id: 'BA', letter: 'BA', point: 3.5 },
+  { id: 'BB', letter: 'BB', point: 3.0 },
+  { id: 'CB', letter: 'CB', point: 2.5 },
+  { id: 'CC', letter: 'CC', point: 2.0 },
+  { id: 'DC', letter: 'DC', point: 1.5 },
+  { id: 'DD', letter: 'DD', point: 1.0 },
+  { id: 'FD', letter: 'FD', point: 0.5 },
+  { id: 'FF', letter: 'FF', point: 0.0 },
 ];
 
-/**
- * Dönemler kronolojik sırada: 1. yarıyıl Güz, 2. yarıyıl Bahar, (yaz okulu), 3. yarıyıl Güz ...
- */
-const TERMS = (() => {
-  const list = [];
-  for (let year = 1; year <= 4; year++) {
-    const fall = year * 2 - 1;
-    const spring = year * 2;
-    list.push({ key: 'y' + fall, year, name: fall + '. Yarıyıl', season: 'Güz', cls: 'guz', short: String(fall), summer: false });
-    list.push({ key: 'y' + spring, year, name: spring + '. Yarıyıl', season: 'Bahar', cls: 'bahar', short: String(spring), summer: false });
-    list.push({ key: 's' + year, year, name: year + '. Yıl Yaz Okulu', season: 'Yaz', cls: 'yaz', short: 'Y' + year, summer: true });
-  }
-  return list;
-})();
+/** Dönemler: 1. yarıyıl Güz, 2. yarıyıl Bahar, 3. yarıyıl Güz ... 8. yarıyıl Bahar */
+const TERMS = Array.from({ length: 8 }, (_, i) => {
+  const n = i + 1;
+  const fall = n % 2 === 1;
+  return { key: 'y' + n, year: Math.ceil(n / 2), name: n + '. Yarıyıl', season: fall ? 'Güz' : 'Bahar', cls: fall ? 'guz' : 'bahar', short: String(n) };
+});
 const TERM_BY_KEY = Object.fromEntries(TERMS.map((t) => [t.key, t]));
+
+const PACKAGES = Array.isArray(window.GANO_PACKAGES) ? window.GANO_PACKAGES : [];
 
 /* ================= Durum ================= */
 
@@ -44,7 +38,6 @@ function defaultState() {
   return {
     version: DATA_VERSION,
     scale: DEFAULT_SCALE.map((s) => ({ ...s })),
-    settings: { showSummer: false, repeatLatest: true, unit: 'AKTS' },
     terms: {},
   };
 }
@@ -53,41 +46,42 @@ function normalizeState(raw) {
   const base = defaultState();
   if (!raw || typeof raw !== 'object') return base;
 
-  const scale = Array.isArray(raw.scale)
+  // Eski sürümlerdeki "ortalamaya katılmaz" notlar (ör. Muaf) kaldırıldı
+  const dropped = new Set();
+  let scale = Array.isArray(raw.scale)
     ? raw.scale
         .filter((s) => s && typeof s === 'object')
+        .filter((s) => (s.counts === false ? (dropped.add(String(s.id)), false) : true))
         .map((s) => ({
           id: String(s.id || uid()),
           letter: String(s.letter ?? '').slice(0, 12),
           point: Number.isFinite(+s.point) ? +s.point : 0,
-          counts: s.counts !== false,
         }))
     : base.scale;
-
-  const settings = { ...base.settings, ...(raw.settings || {}) };
-  settings.showSummer = !!settings.showSummer;
-  settings.repeatLatest = !!settings.repeatLatest;
-  settings.unit = settings.unit === 'Kredi' ? 'Kredi' : 'AKTS';
+  if (!scale.length) scale = base.scale;
 
   const terms = {};
   if (raw.terms && typeof raw.terms === 'object') {
     for (const key of Object.keys(raw.terms)) {
-      if (!TERM_BY_KEY[key]) continue;
+      if (!TERM_BY_KEY[key]) continue; // eski yaz okulu dönemleri dahil bilinmeyenler atlanır
       const courses = Array.isArray(raw.terms[key]?.courses) ? raw.terms[key].courses : [];
       terms[key] = {
         courses: courses
           .filter((c) => c && typeof c === 'object')
-          .map((c) => ({
-            id: String(c.id || uid()),
-            code: String(c.code ?? '').slice(0, 20),
-            name: String(c.name ?? '').slice(0, 120),
-            credit: c.credit === '' || c.credit == null ? '' : Number.isFinite(+c.credit) ? +c.credit : '',
-            grade: c.grade == null ? '' : String(c.grade),
-          })),
+          .map((c) => {
+            const course = {
+              id: String(c.id || uid()),
+              name: String(c.name ?? '').slice(0, 120),
+              credit: c.credit === '' || c.credit == null ? '' : Number.isFinite(+c.credit) ? +c.credit : '',
+              grade: c.grade == null || dropped.has(String(c.grade)) ? '' : String(c.grade),
+            };
+            if (c.code) course.code = String(c.code).slice(0, 20); // paket dersleri (görünmez)
+            return course;
+          }),
       };
     }
   }
-  return { version: DATA_VERSION, scale: scale.length ? scale : base.scale, settings, terms };
+  return { version: DATA_VERSION, scale, terms };
 }
 
 function loadState() {
@@ -136,7 +130,7 @@ function hasCourses(key) {
 }
 
 function visibleTerms() {
-  return TERMS.filter((t) => !t.summer || state.settings.showSummer || hasCourses(t.key));
+  return TERMS;
 }
 
 /* ================= Hesaplama ================= */
@@ -145,16 +139,16 @@ function scaleMap() {
   return new Map(state.scale.map((s) => [s.id, s]));
 }
 
-function normCode(code) {
-  // "fiz101", "FIZ 101" ve "FİZ101" aynı ders sayılır
-  return String(code || '').toLocaleUpperCase('tr-TR').replace(/İ/g, 'I').replace(/[\s\-_.]+/g, '');
+/** Tekrar alınan dersleri eşleştirmek için ders adı: "MATEMATİK I", "matematik  ı" aynı ders sayılır. */
+function repeatKey(course) {
+  return String(course.name || '').toLocaleLowerCase('tr-TR').replace(/i̇/g, 'i').replace(/\s+/g, ' ').trim();
 }
 
 /** Ders ortalamaya katılıyorsa {credit, point} döner, aksi halde null. */
 function gradedValue(course, smap) {
   const g = smap.get(course.grade);
   const credit = Number(course.credit);
-  if (!g || !g.counts || !(credit > 0)) return null;
+  if (!g || !(credit > 0)) return null;
   return { credit, point: g.point };
 }
 
@@ -163,13 +157,11 @@ function compute() {
   const terms = visibleTerms();
 
   // Tekrar alınan derslerde en son (notu ortalamaya katılan) denemeyi bul
-  const latestByCode = new Map(); // code -> {termKey, courseId}
-  if (state.settings.repeatLatest) {
-    for (const t of terms) {
-      for (const c of state.terms[t.key]?.courses || []) {
-        const code = normCode(c.code);
-        if (code && gradedValue(c, smap)) latestByCode.set(code, { termKey: t.key, courseId: c.id });
-      }
+  const latestByCode = new Map(); // ders adı -> {termKey, courseId}
+  for (const t of terms) {
+    for (const c of state.terms[t.key]?.courses || []) {
+      const code = repeatKey(c);
+      if (code && gradedValue(c, smap)) latestByCode.set(code, { termKey: t.key, courseId: c.id });
     }
   }
 
@@ -178,8 +170,9 @@ function compute() {
   let gCredits = 0, gPoints = 0, gCourses = 0, termCount = 0;
 
   for (const t of terms) {
-    let credits = 0, points = 0, graded = 0;
+    let credits = 0, points = 0, graded = 0, allCredits = 0;
     const courses = state.terms[t.key]?.courses || [];
+    for (const c of courses) allCredits += Number(c.credit) > 0 ? Number(c.credit) : 0;
     for (const c of courses) {
       const v = gradedValue(c, smap);
       if (!v) continue;
@@ -187,7 +180,7 @@ function compute() {
       points += v.credit * v.point;
       graded++;
 
-      const code = normCode(c.code);
+      const code = repeatKey(c);
       const latest = code ? latestByCode.get(code) : null;
       if (latest && latest.courseId !== c.id) {
         superseded.set(c.id, latest.termKey);
@@ -198,7 +191,7 @@ function compute() {
       gCourses++;
     }
     if (graded) termCount++;
-    perTerm[t.key] = { credits, points, graded, total: courses.length, gpa: credits > 0 ? points / credits : null };
+    perTerm[t.key] = { credits, points, graded, allCredits, total: courses.length, gpa: credits > 0 ? points / credits : null };
   }
 
   return {
@@ -224,7 +217,7 @@ function parseNum(str) {
 }
 
 function maxPoint() {
-  return Math.max(0, ...state.scale.filter((s) => s.counts).map((s) => s.point)) || 4;
+  return Math.max(0, ...state.scale.map((s) => s.point)) || 4;
 }
 
 function gpaClass(gpa) {
@@ -299,14 +292,40 @@ function gradeSelect(value) {
 function courseRow(termKey, c) {
   const row = el('div', { class: 'course', 'data-id': c.id });
   row.append(
-    el('input', { type: 'text', 'data-f': 'code', value: c.code, placeholder: 'Kod', 'aria-label': 'Ders kodu', autocapitalize: 'characters', spellcheck: 'false' }),
-    el('input', { type: 'text', 'data-f': 'name', value: c.name, placeholder: 'Ders adı', 'aria-label': 'Ders adı' }),
-    el('input', { type: 'text', 'data-f': 'credit', value: c.credit === '' ? '' : String(c.credit).replace('.', ','), placeholder: state.settings.unit, inputmode: 'decimal', 'aria-label': state.settings.unit }),
-    gradeSelect(c.grade),
+    el('input', { type: 'text', 'data-f': 'name', value: c.name, placeholder: 'Ders adı', 'aria-label': 'Ders adı', list: 'courseNames', autocomplete: 'off' }),
+    el('label', { class: 'cell cell-credit' }, [
+      el('span', { class: 'mini', text: UNIT }),
+      el('input', { type: 'text', 'data-f': 'credit', value: c.credit === '' ? '' : String(c.credit).replace('.', ','), placeholder: UNIT, inputmode: 'decimal', 'aria-label': 'Ulusal kredi' }),
+    ]),
+    el('label', { class: 'cell cell-grade' }, [el('span', { class: 'mini', text: 'Not' }), gradeSelect(c.grade)]),
     trashButton('Dersi sil'),
     el('div', { class: 'note', hidden: true }),
   );
   return row;
+}
+
+/** Ders adı önerileri: diğer dönemlerde girilmiş dersler (tekrar alırken aynı adı seçmek için). */
+function renderCourseNames() {
+  const names = new Map();
+  for (const t of TERMS) {
+    for (const c of state.terms[t.key]?.courses || []) {
+      const n = c.name.trim();
+      if (n && !names.has(repeatKey(c))) names.set(repeatKey(c), n);
+    }
+  }
+  $('#courseNames').replaceChildren(...[...names.values()].sort((a, b) => a.localeCompare(b, 'tr')).map((n) => el('option', { value: n })));
+}
+
+/** Aynı adlı dersin (başka dönemdeki) kredisi */
+function knownCredit(name, exceptId) {
+  const key = repeatKey({ name });
+  if (!key) return '';
+  for (const t of TERMS) {
+    for (const c of state.terms[t.key]?.courses || []) {
+      if (c.id !== exceptId && repeatKey(c) === key && c.credit !== '') return c.credit;
+    }
+  }
+  return '';
 }
 
 function renderTerms() {
@@ -315,6 +334,9 @@ function renderTerms() {
   list.replaceChildren();
   let lastYear = 0;
 
+  $('#pkgStart').hidden = courseCount() > 0 || !PACKAGES.length;
+  renderCourseNames();
+
   for (const t of visibleTerms()) {
     if (t.year !== lastYear) {
       list.append(el('h3', { class: 'year-label', text: t.year + '. Sınıf' }));
@@ -322,12 +344,10 @@ function renderTerms() {
     }
     const node = tpl.content.firstElementChild.cloneNode(true);
     node.dataset.term = t.key;
-    if (t.summer) node.classList.add('summer');
     $('.term-name', node).textContent = t.name;
     const season = $('.term-season', node);
     season.textContent = t.season;
     season.classList.add(t.cls);
-    $('.unit-label', node).textContent = state.settings.unit;
 
     const open = openTerms.has(t.key);
     $('.term-head', node).setAttribute('aria-expanded', String(open));
@@ -364,10 +384,10 @@ function refreshStats() {
     gpaEl.textContent = s.gpa == null ? '–' : fmtGpa(s.gpa);
     gpaEl.className = 'term-gpa ' + (s.gpa == null ? 'none' : gpaClass(s.gpa));
     gpaEl.title = 'Dönem ortalaması';
-    $('.term-credits', node).textContent = s.total ? `${s.total} ders · ${fmtNum(s.credits)} ${state.settings.unit}` : '';
+    $('.term-credits', node).textContent = s.total ? `${s.total} ders · ${fmtNum(s.allCredits)} ${UNIT}` : '';
     $('.term-summary', node).textContent = s.gpa == null
-      ? ''
-      : `DNO ${fmtGpa(s.gpa)} · ${fmtNum(s.credits)} ${state.settings.unit} · ${fmtNum(s.points)} puan`;
+      ? (s.total ? 'Notu girilen dersler ortalamaya katılır.' : '')
+      : `DNO ${fmtGpa(s.gpa)} · ${s.graded}/${s.total} ders notlu · ${fmtNum(s.credits)} ${UNIT}`;
 
     for (const row of node.querySelectorAll('.course')) {
       const note = $('.note', row);
@@ -382,7 +402,7 @@ function refreshStats() {
   const trend = $('#trend');
   trend.replaceChildren();
   const max = maxPoint();
-  const items = visibleTerms().filter((t) => !t.summer || r.perTerm[t.key]?.gpa != null);
+  const items = visibleTerms();
   if (items.some((t) => r.perTerm[t.key]?.gpa != null)) {
     for (const t of items) {
       const g = r.perTerm[t.key]?.gpa;
@@ -424,7 +444,7 @@ function setupTermEvents() {
       coursesOf(key).push(c);
       save();
       renderTerms();
-      $(`.course[data-id="${c.id}"] [data-f="code"]`)?.focus();
+      $(`.course[data-id="${c.id}"] [data-f="name"]`)?.focus();
       return;
     }
 
@@ -437,7 +457,7 @@ function setupTermEvents() {
       const [removed] = courses.splice(idx, 1);
       save();
       renderTerms();
-      toast(`“${removed.name || removed.code || 'Ders'}” silindi.`, {
+      toast(`“${removed.name || 'Ders'}” silindi.`, {
         label: 'Geri al',
         run: () => {
           coursesOf(key).splice(idx, 0, removed);
@@ -464,8 +484,18 @@ function setupTermEvents() {
       c.credit = n;
     } else if (f === 'grade') {
       c.grade = input.value;
-    } else {
-      c[f] = input.value;
+    } else if (f === 'name') {
+      c.name = input.value;
+      if (c.code && e.type === 'change') delete c.code; // adı değişen paket dersi artık serbest ders
+      // Tekrar alınan dersi önerilerden seçince kredisini doldur
+      if (e.type === 'change' && c.credit === '') {
+        const k = knownCredit(c.name, c.id);
+        if (k !== '') {
+          c.credit = k;
+          row.querySelector('[data-f="credit"]').value = String(k).replace('.', ',');
+        }
+      }
+      if (e.type === 'change') renderCourseNames();
     }
     save();
     refreshStats();
@@ -484,7 +514,6 @@ function renderScale() {
       el('div', { class: 'scale-row', 'data-id': s.id }, [
         el('input', { type: 'text', 'data-f': 'letter', value: s.letter, 'aria-label': 'Harf', maxlength: '12', spellcheck: 'false' }),
         el('input', { type: 'text', 'data-f': 'point', value: String(s.point).replace('.', ','), inputmode: 'decimal', 'aria-label': 'Katsayı' }),
-        el('label', { class: 'chk' }, [el('input', { type: 'checkbox', 'data-f': 'counts', checked: s.counts, 'aria-label': 'Ortalamaya katılır' })]),
         trashButton('Harfi sil'),
       ]),
     );
@@ -514,7 +543,7 @@ function setupScaleEvents() {
       e.target.setCustomValidity(bad ? 'Geçerli bir sayı girin' : '');
       if (bad) return;
       s.point = n;
-    } else if (f === 'counts') s.counts = e.target.checked;
+    }
     dirty = true;
     save();
     refreshStats();
@@ -538,7 +567,7 @@ function setupScaleEvents() {
   });
 
   $('#addLetterBtn').addEventListener('click', () => {
-    state.scale.push({ id: uid(), letter: '', point: 0, counts: true });
+    state.scale.push({ id: uid(), letter: '', point: 0 });
     save();
     renderScale();
     renderTerms();
@@ -558,29 +587,7 @@ function setupScaleEvents() {
 
 /* ================= Ayarlar ================= */
 
-function renderSettings() {
-  $('#optSummer').checked = state.settings.showSummer;
-  $('#optRepeat').checked = state.settings.repeatLatest;
-  $('#optUnit').value = state.settings.unit;
-}
-
 function setupSettingsEvents() {
-  $('#optSummer').addEventListener('change', (e) => {
-    state.settings.showSummer = e.target.checked;
-    save();
-    renderTerms();
-  });
-  $('#optRepeat').addEventListener('change', (e) => {
-    state.settings.repeatLatest = e.target.checked;
-    save();
-    refreshStats();
-  });
-  $('#optUnit').addEventListener('change', (e) => {
-    state.settings.unit = e.target.value;
-    save();
-    renderTerms();
-  });
-
   $('#wipeBtn').addEventListener('click', () => {
     if (!confirm('Tüm dersler ve ayarlar silinecek. Emin misiniz?')) return;
     state = defaultState();
@@ -610,7 +617,7 @@ function backupPayload() {
   for (const [key, t] of Object.entries(state.terms)) {
     if (t.courses.length) terms[key] = { courses: t.courses.map(({ id, ...c }) => c) };
   }
-  return { app: 'gano-hesaplayici', v: DATA_VERSION, at: new Date().toISOString(), scale: state.scale, settings: state.settings, terms };
+  return { app: 'gano-hesaplayici', v: DATA_VERSION, at: new Date().toISOString(), scale: state.scale, terms };
 }
 
 const b64url = {
@@ -824,6 +831,84 @@ function setupBackup() {
   window.addEventListener('hashchange', importFromHash);
 }
 
+/* ================= Müfredat paketleri ================= */
+
+function packageLabel(p) {
+  return `${p.university} · ${p.program}`;
+}
+
+function packageCourseCount(p) {
+  return Object.values(p.terms).reduce((n, list) => n + list.length, 0);
+}
+
+function renderPackages() {
+  for (const sel of document.querySelectorAll('.pkg-select')) {
+    const current = sel.value;
+    sel.replaceChildren(...PACKAGES.map((p) => el('option', { value: p.id, text: packageLabel(p) })));
+    if (current) sel.value = current;
+  }
+  for (const info of document.querySelectorAll('.pkg-info')) {
+    const sel = info.closest('.pkg-card').querySelector('.pkg-select');
+    const p = PACKAGES.find((x) => x.id === sel.value);
+    info.replaceChildren();
+    if (!p) continue;
+    info.append(`${p.faculty} · ${packageCourseCount(p)} ders · `);
+    if (p.source) info.append(el('a', { href: p.source, target: '_blank', rel: 'noopener', text: 'Kaynak: ders kataloğu' }));
+  }
+}
+
+function askPackageMode() {
+  const dlg = $('#pkgDialog');
+  return new Promise((resolve) => {
+    dlg.addEventListener('close', () => resolve(dlg.returnValue), { once: true });
+    dlg.returnValue = '';
+    dlg.showModal();
+  });
+}
+
+async function applyPackage(id) {
+  const p = PACKAGES.find((x) => x.id === id);
+  if (!p) return;
+  let mode = 'replace';
+  if (courseCount()) {
+    mode = await askPackageMode();
+    if (mode !== 'replace' && mode !== 'merge') return;
+  }
+  let added = 0;
+  if (mode === 'replace') state.terms = {};
+  for (const t of TERMS) {
+    const list = p.terms[t.key] || [];
+    const existing = new Set(coursesOf(t.key).map(repeatKey));
+    for (const pc of list) {
+      const course = { id: uid(), name: pc.n, credit: pc.uk, grade: '' };
+      if (pc.c) course.code = pc.c;
+      if (mode === 'merge' && existing.has(repeatKey(course))) continue;
+      coursesOf(t.key).push(course);
+      added++;
+    }
+  }
+  save();
+  openTerms.clear();
+  openTerms.add('y1');
+  renderTerms();
+  document.querySelector('.tab[data-tab="terms"]').click();
+  toast(added ? `${added} ders eklendi. Notlarınızı girdikçe ortalamanız hesaplanır.` : 'Bu paketteki bütün dersler zaten ekli.');
+}
+
+function setupPackages() {
+  document.addEventListener('change', (e) => {
+    if (e.target.matches('.pkg-select')) {
+      for (const sel of document.querySelectorAll('.pkg-select')) sel.value = e.target.value;
+      renderPackages();
+    }
+  });
+  document.addEventListener('click', (e) => {
+    const btn = e.target.closest('.pkg-apply');
+    if (btn) applyPackage(btn.closest('.pkg-card').querySelector('.pkg-select').value);
+  });
+  if (!PACKAGES.length) for (const c of document.querySelectorAll('.pkg-card')) c.hidden = true;
+}
+
 /* ================= Sekmeler ================= */
 
 function setupTabs() {
@@ -899,7 +984,7 @@ function setupPwa() {
 /* ================= Başlat ================= */
 
 function renderAll() {
-  renderSettings();
+  renderPackages();
   renderScale();
   renderTerms();
 }
@@ -909,6 +994,7 @@ setupTermEvents();
 setupScaleEvents();
 setupSettingsEvents();
 setupBackup();
+setupPackages();
 setupPwa();
 renderAll();
 importFromHash();
