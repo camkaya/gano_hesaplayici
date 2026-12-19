@@ -1,0 +1,597 @@
+{
+ "id": "deu-9752",
+ "university": "Dokuz Eylül Üniversitesi",
+ "faculty": "İktisadi ve İdari Bilimler Fakültesi",
+ "program": "Yönetim Bilişim Sistemleri",
+ "source": "https://derskatalogu.deu.edu.tr/",
+ "updated": "2026-09-04",
+ "terms": {
+  "y1": [
+   {
+    "c": "ATA 1001",
+    "n": "Atatürk İlkeleri ve İnkılap Tarihi I",
+    "uk": 2,
+    "akts": 2
+   },
+   {
+    "c": "IBF 1001",
+    "n": "Hukukun Temel Kavramları",
+    "uk": 3,
+    "akts": 4
+   },
+   {
+    "c": "IBF 1005",
+    "n": "Matematik I",
+    "uk": 3,
+    "akts": 4
+   },
+   {
+    "c": "IKT 1011",
+    "n": "İktisada Giriş I",
+    "uk": 3,
+    "akts": 3
+   },
+   {
+    "c": "ISL 1055",
+    "n": "Finansal Muhasebe I",
+    "uk": 3,
+    "akts": 3
+   },
+   {
+    "c": "KPD 1000",
+    "n": "Kariyer Planlama",
+    "uk": 1,
+    "akts": 2
+   },
+   {
+    "c": "TDL 1001",
+    "n": "Türk Dili I",
+    "uk": 2,
+    "akts": 2
+   },
+   {
+    "c": "YBS 1001",
+    "n": "Yönetim Bilişim Sistemleri I",
+    "uk": 3,
+    "akts": 3
+   },
+   {
+    "c": "YBS 1005",
+    "n": "Veri Yapısı ve Algoritmalar",
+    "uk": 3,
+    "akts": 3
+   },
+   {
+    "c": "YDİ 1009",
+    "n": "Yabancı Dil I (İngilizce)",
+    "uk": 3,
+    "akts": 3
+   },
+   {
+    "c": "YBS 1009",
+    "n": "Üretken YZ ve Prompt Mühendisliğine Giriş",
+    "uk": 1,
+    "akts": 1,
+    "s": 1
+   },
+   {
+    "c": "YBS 1011",
+    "n": "No-Code / Low-Code Uygulama Geliştirmeye Giriş",
+    "uk": 1,
+    "akts": 1,
+    "s": 1
+   }
+  ],
+  "y2": [
+   {
+    "c": "ATA 1002",
+    "n": "Atatürk İlkeleri ve İnkılap Tarihi II",
+    "uk": 2,
+    "akts": 2
+   },
+   {
+    "c": "IBF 1006",
+    "n": "Matematik II",
+    "uk": 3,
+    "akts": 4
+   },
+   {
+    "c": "IKT 1002",
+    "n": "İktisada Giriş II",
+    "uk": 3,
+    "akts": 4
+   },
+   {
+    "c": "ISL 1004",
+    "n": "Finansal Muhasebe II",
+    "uk": 3,
+    "akts": 4
+   },
+   {
+    "c": "TDL 1002",
+    "n": "Türk Dili II",
+    "uk": 2,
+    "akts": 2
+   },
+   {
+    "c": "YBS 1004",
+    "n": "Yönetim Bilişim Sistemleri II",
+    "uk": 3,
+    "akts": 3
+   },
+   {
+    "c": "YBS 1008",
+    "n": "Programlama I",
+    "uk": 3,
+    "akts": 4
+   },
+   {
+    "c": "YBS 1010",
+    "n": "Bilgi ve İletişim Teknolojileri",
+    "uk": 3,
+    "akts": 3
+   },
+   {
+    "c": "YDİ 1008",
+    "n": "Yabancı Dil II (İngilizce)",
+    "uk": 3,
+    "akts": 3
+   },
+   {
+    "c": "YBS 1012",
+    "n": "Oyunlaştırma (Gamification) ve Kullanıcı Deneyimi Temelleri",
+    "uk": 1,
+    "akts": 1,
+    "s": 1
+   },
+   {
+    "c": "YBS 1014",
+    "n": "Etkili Sunum ve Profesyonel İletişim",
+    "uk": 1,
+    "akts": 1,
+    "s": 1
+   }
+  ],
+  "y3": [
+   {
+    "c": "IBF 1007",
+    "n": "İstatistik I",
+    "uk": 3,
+    "akts": 5
+   },
+   {
+    "c": "ISL 1003",
+    "n": "İşletme Bilimi",
+    "uk": 3,
+    "akts": 3
+   },
+   {
+    "c": "YBS 2019",
+    "n": "Veritabanı Yönetim Sistemleri I",
+    "uk": 3,
+    "akts": 3
+   },
+   {
+    "c": "YBS 2023",
+    "n": "Bilgisayar Donanımı",
+    "uk": 3,
+    "akts": 3
+   },
+   {
+    "c": "YBS 2025",
+    "n": "Programlama II",
+    "uk": 3,
+    "akts": 4
+   },
+   {
+    "c": "CEK 3021",
+    "n": "Yönetim Sosyolojisi",
+    "uk": 3,
+    "akts": 4,
+    "s": 1
+   },
+   {
+    "c": "GÇD 1000",
+    "n": "Gönüllülük Çalışmaları",
+    "uk": 2,
+    "akts": 4,
+    "s": 1
+   },
+   {
+    "c": "IBF 2001",
+    "n": "Yabancı Dilde Okuma ve Konuşma",
+    "uk": 3,
+    "akts": 4,
+    "s": 1
+   },
+   {
+    "c": "ISL 1012",
+    "n": "Yönetim ve Organizasyon",
+    "uk": 3,
+    "akts": 4,
+    "s": 1
+   },
+   {
+    "c": "ISL 3004",
+    "n": "İnsan Kaynakları Yönetimi",
+    "uk": 3,
+    "akts": 4,
+    "s": 1
+   },
+   {
+    "c": "YBS 2005",
+    "n": "Bilgi Yönetimi",
+    "uk": 3,
+    "akts": 4,
+    "s": 1
+   },
+   {
+    "c": "YBS 2017",
+    "n": "Bilişimde Teknolojik Araştırma Yöntemleri",
+    "uk": 3,
+    "akts": 4,
+    "s": 1
+   },
+   {
+    "c": "YBS 2021",
+    "n": "İşlemler Planlaması ve Üretim Bilgi Sistemi Yönetimi",
+    "uk": 3,
+    "akts": 4,
+    "s": 1
+   }
+  ],
+  "y4": [
+   {
+    "c": "IBF 1008",
+    "n": "İstatistik II",
+    "uk": 3,
+    "akts": 5
+   },
+   {
+    "c": "ISL 2014",
+    "n": "Pazarlama",
+    "uk": 3,
+    "akts": 5
+   },
+   {
+    "c": "YBS 2004",
+    "n": "Bilgi Teknolojileri Proje Yönetimi",
+    "uk": 3,
+    "akts": 3
+   },
+   {
+    "c": "YBS 2014",
+    "n": "Coğrafi Bilgi Sistemleri",
+    "uk": 3,
+    "akts": 3
+   },
+   {
+    "c": "YBS 2016",
+    "n": "Bilgisayar Ağları",
+    "uk": 3,
+    "akts": 3
+   },
+   {
+    "c": "YBS 2022",
+    "n": "Web Tasarım Teknikleri",
+    "uk": 3,
+    "akts": 4
+   },
+   {
+    "c": "YBS 2024",
+    "n": "Veritabanı Yönetim Sistemleri II",
+    "uk": 3,
+    "akts": 3
+   },
+   {
+    "c": "CEK 3030",
+    "n": "Bilgi Sosyolojisi",
+    "uk": 3,
+    "akts": 4,
+    "s": 1
+   },
+   {
+    "c": "ISL 3028",
+    "n": "Tedarik Zinciri Yönetimi",
+    "uk": 3,
+    "akts": 4,
+    "s": 1
+   },
+   {
+    "c": "MLY 2013",
+    "n": "Kamu Maliyesi",
+    "uk": 3,
+    "akts": 4,
+    "s": 1
+   },
+   {
+    "c": "YBS 2018",
+    "n": "Bulut Bilişim",
+    "uk": 3,
+    "akts": 4,
+    "s": 1
+   }
+  ],
+  "y5": [
+   {
+    "c": "YBS 3019",
+    "n": "Sunucu Tabanlı Programlama",
+    "uk": 3,
+    "akts": 5
+   },
+   {
+    "c": "YBS 3023",
+    "n": "Bilişim Sistemleri Analizi ve Tasarımı",
+    "uk": 3,
+    "akts": 5
+   },
+   {
+    "c": "ISL 2021",
+    "n": "Muhasebe Organizasyonu",
+    "uk": 3,
+    "akts": 4,
+    "s": 1
+   },
+   {
+    "c": "ISL 3021",
+    "n": "Yaratıcılık ve Yenilik Yönetimi",
+    "uk": 3,
+    "akts": 4,
+    "s": 1
+   },
+   {
+    "c": "ISL 3037",
+    "n": "Performans Ölçme ve Degerlendirme",
+    "uk": 3,
+    "akts": 4,
+    "s": 1
+   },
+   {
+    "c": "ISL 4046",
+    "n": "Bilişim Hukuku",
+    "uk": 3,
+    "akts": 4,
+    "s": 1
+   },
+   {
+    "c": "YBS 3017",
+    "n": "Mesleki Yabancı Dil I (YBS)",
+    "uk": 3,
+    "akts": 4,
+    "s": 1
+   },
+   {
+    "c": "YBS 3021",
+    "n": "Karar Verme Teknikleri I",
+    "uk": 3,
+    "akts": 4,
+    "s": 1
+   },
+   {
+    "c": "YBS 3027",
+    "n": "Bilişim Sektöründe Girişimcilik",
+    "uk": 3,
+    "akts": 4,
+    "s": 1
+   },
+   {
+    "c": "YBS 3029",
+    "n": "Mekansal Veritabanları",
+    "uk": 3,
+    "akts": 4,
+    "s": 1
+   }
+  ],
+  "y6": [
+   {
+    "c": "YBS 3020",
+    "n": "Coğrafi Bilgi Sistemlerinde Kurumsal Uygulamalar",
+    "uk": 3,
+    "akts": 5
+   },
+   {
+    "c": "YBS 3034",
+    "n": "Veri Madenciliği ve Bilgi Çıkarımı",
+    "uk": 3,
+    "akts": 5
+   },
+   {
+    "c": "ISL 4026",
+    "n": "Yönetimde Güncel Yaklaşımlar",
+    "uk": 3,
+    "akts": 4,
+    "s": 1
+   },
+   {
+    "c": "MLY 4001",
+    "n": "Türk Vergi Sistemi",
+    "uk": 3,
+    "akts": 4,
+    "s": 1
+   },
+   {
+    "c": "YBS 3024",
+    "n": "Mesleki Yabancı Dil II (YBS)",
+    "uk": 3,
+    "akts": 4,
+    "s": 1
+   },
+   {
+    "c": "YBS 3030",
+    "n": "Karar Verme Teknikleri II",
+    "uk": 3,
+    "akts": 4,
+    "s": 1
+   },
+   {
+    "c": "YBS 3032",
+    "n": "E-Ticaret ve E-İş",
+    "uk": 3,
+    "akts": 4,
+    "s": 1
+   },
+   {
+    "c": "YBS 3036",
+    "n": "Uzaktan Algılama",
+    "uk": 3,
+    "akts": 4,
+    "s": 1
+   },
+   {
+    "c": "YBS 3038",
+    "n": "Yönetişim ve E-Devlet",
+    "uk": 3,
+    "akts": 4,
+    "s": 1
+   },
+   {
+    "c": "YBS 3040",
+    "n": "Mobil Uygulama Geliştirme",
+    "uk": 3,
+    "akts": 4,
+    "s": 1
+   }
+  ],
+  "y7": [
+   {
+    "c": "YBS 4025",
+    "n": "Karar Destek Sistemleri",
+    "uk": 3,
+    "akts": 4
+   },
+   {
+    "c": "YBS 4027",
+    "n": "YBS Bitirme Projesi I",
+    "uk": 8,
+    "akts": 18
+   },
+   {
+    "c": "CEK 4033",
+    "n": "Çalışma Yaşamında Sağlık ve Ergonomi",
+    "uk": 3,
+    "akts": 4,
+    "s": 1
+   },
+   {
+    "c": "YBS 4009",
+    "n": "Coğrafi Veri Analizi",
+    "uk": 3,
+    "akts": 4,
+    "s": 1
+   },
+   {
+    "c": "YBS 4015",
+    "n": "Yapay Zeka",
+    "uk": 3,
+    "akts": 4,
+    "s": 1
+   },
+   {
+    "c": "YBS 4021",
+    "n": "Dijital Yayıncılık",
+    "uk": 3,
+    "akts": 4,
+    "s": 1
+   },
+   {
+    "c": "YBS 4023",
+    "n": "Açık Kaynak ve Özgür Yazılım",
+    "uk": 4,
+    "akts": 4,
+    "s": 1
+   },
+   {
+    "c": "YBS 4029",
+    "n": "Büyük Veri ve İş Analitiği",
+    "uk": 3,
+    "akts": 4,
+    "s": 1
+   },
+   {
+    "c": "YBS 4031",
+    "n": "Bilgi ve İletişim Teknolojileri Yönetimi",
+    "uk": 3,
+    "akts": 4,
+    "s": 1
+   },
+   {
+    "c": "YBS 4033",
+    "n": "Sosyal Medya Analizi ve Yönetimi",
+    "uk": 3,
+    "akts": 4,
+    "s": 1
+   }
+  ],
+  "y8": [
+   {
+    "c": "YBS 4030",
+    "n": "YBS Bitirme Projesi II",
+    "uk": 8,
+    "akts": 18
+   },
+   {
+    "c": "İHD 1001",
+    "n": "İnsan Hakları",
+    "uk": 2,
+    "akts": 4,
+    "s": 1
+   },
+   {
+    "c": "YBS 4012",
+    "n": "Web Tabanlı Coğrafi Bilgi Sistemleri",
+    "uk": 3,
+    "akts": 4,
+    "s": 1
+   },
+   {
+    "c": "YBS 4020",
+    "n": "Siber Güvenlik",
+    "uk": 3,
+    "akts": 4,
+    "s": 1
+   },
+   {
+    "c": "YBS 4024",
+    "n": "İş Zekası",
+    "uk": 3,
+    "akts": 4,
+    "s": 1
+   },
+   {
+    "c": "YBS 4028",
+    "n": "İçerik Yönetim Sistemleri",
+    "uk": 4,
+    "akts": 4,
+    "s": 1
+   },
+   {
+    "c": "YBS 4032",
+    "n": "Kurumsal Bilgi Sistemleri",
+    "uk": 3,
+    "akts": 4,
+    "s": 1
+   },
+   {
+    "c": "YBS 4034",
+    "n": "Yönetim Bilişim Sistemleri Semineri",
+    "uk": 3,
+    "akts": 4,
+    "s": 1
+   },
+   {
+    "c": "YBS 4036",
+    "n": "Sistem Güvenliği",
+    "uk": 3,
+    "akts": 4,
+    "s": 1
+   },
+   {
+    "c": "YBS 4038",
+    "n": "Kurumsal Kaynak Planlaması",
+    "uk": 3,
+    "akts": 4,
+    "s": 1
+   }
+  ]
+ }
+}

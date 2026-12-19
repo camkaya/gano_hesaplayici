@@ -241,6 +241,22 @@ a { color: var(--primary); }
 }
 .course { margin-bottom: 6px; }
 .course .cell { display: block; min-width: 0; }
+.cell-name { position: relative; min-width: 0; }
+.course.elective input[data-f="name"] { padding-right: 5.2rem; }
+.badge {
+  position: absolute;
+  right: 8px;
+  top: 50%;
+  transform: translateY(-50%);
+  font-size: .68rem;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: var(--primary-soft);
+  color: var(--primary-dark);
+  pointer-events: none;
+}
+.term-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
 .course .mini { display: none; }
 .course.repeated input[data-f="name"] { text-decoration: line-through; text-decoration-color: var(--muted); color: var(--muted); }
 .course .note { grid-column: 1 / -1; font-size: .75rem; color: var(--muted); margin: -2px 2px 4px; }
@@ -283,19 +299,23 @@ select:has(option[value=""]:checked) { color: var(--muted); }
   .course-head { display: none; }
   .course {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 2.4rem;
-    grid-template-areas: "name name del" "credit grade .";
+    grid-template-areas: "name name name" "credit grade del";
+    row-gap: 8px;
     background: var(--surface);
     border: 1px solid var(--border);
     border-radius: 12px;
     padding: 8px;
     margin-bottom: 8px;
   }
-  .course [data-f="name"] { grid-area: name; }
+  .course .cell-name { grid-area: name; }
   .course .cell-credit { grid-area: credit; }
   .course .cell-grade { grid-area: grade; }
   .course .cell { display: flex; align-items: center; gap: 6px; }
   .course .mini { display: inline; font-size: .75rem; font-weight: 700; color: var(--muted); min-width: 1.8rem; }
   .course .icon-btn { grid-area: del; }
+  .course.elective { padding-top: 12px; }
+  .course.elective input[data-f="name"] { padding-right: 10px; }
+  .badge { top: -9px; right: 10px; transform: none; border: 1px solid #cfdcec; }
   .course .note { margin: 2px 2px 0; }
   .term-head { padding: 12px 14px; }
   .term-credits { display: none; }

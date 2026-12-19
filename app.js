@@ -76,6 +76,7 @@ function normalizeState(raw) {
               grade: c.grade == null || dropped.has(String(c.grade)) ? '' : String(c.grade),
             };
             if (c.code) course.code = String(c.code).slice(0, 20); // paket dersleri (görünmez)
+            if (c.elective) course.elective = true;
             return course;
           }),
       };
@@ -290,9 +291,12 @@ function gradeSelect(value) {
 }
 
 function courseRow(termKey, c) {
-  const row = el('div', { class: 'course', 'data-id': c.id });
+  const row = el('div', { class: 'course' + (c.elective ? ' elective' : ''), 'data-id': c.id });
   row.append(
-    el('input', { type: 'text', 'data-f': 'name', value: c.name, placeholder: 'Ders adı', 'aria-label': 'Ders adı', list: 'courseNames', autocomplete: 'off' }),
+    el('div', { class: 'cell-name' }, [
+      el('input', { type: 'text', 'data-f': 'name', value: c.name, placeholder: 'Ders adı', 'aria-label': 'Ders adı', list: 'courseNames', autocomplete: 'off' }),
+      c.elective ? el('span', { class: 'badge', text: 'Seçmeli' }) : null,
+    ]),
     el('label', { class: 'cell cell-credit' }, [
       el('span', { class: 'mini', text: UNIT }),
       el('input', { type: 'text', 'data-f': 'credit', value: c.credit === '' ? '' : String(c.credit).replace('.', ','), placeholder: UNIT, inputmode: 'decimal', 'aria-label': 'Ulusal kredi' }),
@@ -384,7 +388,11 @@ function refreshStats() {
     gpaEl.textContent = s.gpa == null ? '–' : fmtGpa(s.gpa);
     gpaEl.className = 'term-gpa ' + (s.gpa == null ? 'none' : gpaClass(s.gpa));
     gpaEl.title = 'Dönem ortalaması';
-    $('.term-credits', node).textContent = s.total ? `${s.total} ders · ${fmtNum(s.allCredits)} ${UNIT}` : '';
+    $('.term-credits', node).textContent = s.total ? `${s.graded}/${s.total} ders notlu` : '';
+    const ungraded = (state.terms[key]?.courses || []).filter((c) => c.elective && !c.grade).length;
+    const pruneBtn = $('.prune-electives', node);
+    pruneBtn.hidden = !ungraded;
+    pruneBtn.textContent = `Notsuz seçmelileri kaldır (${ungraded})`;
     $('.term-summary', node).textContent = s.gpa == null
       ? (s.total ? 'Notu girilen dersler ortalamaya katılır.' : '')
       : `DNO ${fmtGpa(s.gpa)} · ${s.graded}/${s.total} ders notlu · ${fmtNum(s.credits)} ${UNIT}`;
@@ -436,6 +444,23 @@ function setupTermEvents() {
       head.setAttribute('aria-expanded', String(open));
       $('.term-body', termNode).hidden = !open;
       open ? openTerms.add(key) : openTerms.delete(key);
+      return;
+    }
+
+    if (e.target.closest('.prune-electives')) {
+      const before = coursesOf(key).slice();
+      state.terms[key].courses = before.filter((c) => !(c.elective && !c.grade));
+      const n = before.length - state.terms[key].courses.length;
+      save();
+      renderTerms();
+      toast(`${n} seçmeli ders kaldırıldı.`, {
+        label: 'Geri al',
+        run: () => {
+          state.terms[key].courses = before;
+          save();
+          renderTerms();
+        },
+      });
       return;
     }
 
@@ -882,6 +907,7 @@ async function applyPackage(id) {
     for (const pc of list) {
       const course = { id: uid(), name: pc.n, credit: pc.uk, grade: '' };
       if (pc.c) course.code = pc.c;
+      if (pc.s) course.elective = true;
       if (mode === 'merge' && existing.has(repeatKey(course))) continue;
       coursesOf(t.key).push(course);
       added++;
