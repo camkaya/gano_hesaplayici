@@ -26,6 +26,11 @@ const TERMS = Array.from({ length: 8 }, (_, i) => {
 });
 const TERM_BY_KEY = Object.fromEntries(TERMS.map((t) => [t.key, t]));
 
+/** UK'si 1 olan dersler harf notu almaz: yalnızca "Başarılı" girilir ve ortalamaya katılmaz. */
+const PASS = 'P';
+const PASS_LABEL = 'Başarılı';
+const isPassFail = (course) => Number(course.credit) === 1;
+
 const PACKAGES = Array.isArray(window.GANO_PACKAGES) ? window.GANO_PACKAGES : [];
 
 /* ================= Durum ================= */
@@ -75,6 +80,9 @@ function normalizeState(raw) {
               credit: c.credit === '' || c.credit == null ? '' : Number.isFinite(+c.credit) ? +c.credit : '',
               grade: c.grade == null || dropped.has(String(c.grade)) ? '' : String(c.grade),
             };
+            if (isPassFail(course) && course.grade && course.grade !== PASS) {
+              course.grade = course.grade === 'FF' || course.grade === 'FD' ? '' : PASS;
+            }
             if (c.code) course.code = String(c.code).slice(0, 20); // paket dersleri (görünmez)
             if (c.elective) course.elective = true;
             return course;
@@ -147,6 +155,7 @@ function repeatKey(course) {
 
 /** Ders ortalamaya katılıyorsa {credit, point} döner, aksi halde null. */
 function gradedValue(course, smap) {
+  if (isPassFail(course)) return null; // Başarılı/notsuz: ortalamaya katılmaz
   const g = smap.get(course.grade);
   const credit = Number(course.credit);
   if (!g || !(credit > 0)) return null;
@@ -173,6 +182,7 @@ function compute() {
   for (const t of terms) {
     let credits = 0, points = 0, graded = 0, allCredits = 0;
     const courses = state.terms[t.key]?.courses || [];
+    const entered = courses.filter((c) => (isPassFail(c) ? c.grade === PASS : smap.has(c.grade))).length;
     for (const c of courses) allCredits += Number(c.credit) > 0 ? Number(c.credit) : 0;
     for (const c of courses) {
       const v = gradedValue(c, smap);
@@ -192,7 +202,7 @@ function compute() {
       gCourses++;
     }
     if (graded) termCount++;
-    perTerm[t.key] = { credits, points, graded, allCredits, total: courses.length, gpa: credits > 0 ? points / credits : null };
+    perTerm[t.key] = { credits, points, graded, entered, allCredits, total: courses.length, gpa: credits > 0 ? points / credits : null };
   }
 
   return {
@@ -277,9 +287,14 @@ const openTerms = new Set();
   openTerms.add(withData.length ? withData[withData.length - 1].key : 'y1');
 })();
 
-function gradeSelect(value) {
-  const sel = el('select', { 'data-f': 'grade', 'aria-label': 'Harf notu' });
+function gradeSelect(value, passFail = false) {
+  const sel = el('select', { 'data-f': 'grade', 'aria-label': passFail ? 'Durum' : 'Harf notu' });
   sel.append(el('option', { value: '', text: '—' }));
+  if (passFail) {
+    sel.append(el('option', { value: PASS, text: PASS_LABEL, selected: value === PASS }));
+    sel.value = value === PASS ? PASS : '';
+    return sel;
+  }
   let found = value === '';
   for (const s of state.scale) {
     const opt = el('option', { value: s.id, text: s.letter || '?' });
@@ -301,7 +316,7 @@ function courseRow(termKey, c) {
       el('span', { class: 'mini', text: UNIT }),
       el('input', { type: 'text', 'data-f': 'credit', value: c.credit === '' ? '' : String(c.credit).replace('.', ','), placeholder: UNIT, inputmode: 'decimal', 'aria-label': 'Ulusal kredi' }),
     ]),
-    el('label', { class: 'cell cell-grade' }, [el('span', { class: 'mini', text: 'Not' }), gradeSelect(c.grade)]),
+    el('label', { class: 'cell cell-grade' }, [el('span', { class: 'mini', text: 'Not' }), gradeSelect(c.grade, isPassFail(c))]),
     trashButton('Dersi sil'),
     el('div', { class: 'note', hidden: true }),
   );
@@ -388,14 +403,14 @@ function refreshStats() {
     gpaEl.textContent = s.gpa == null ? '–' : fmtGpa(s.gpa);
     gpaEl.className = 'term-gpa ' + (s.gpa == null ? 'none' : gpaClass(s.gpa));
     gpaEl.title = 'Dönem ortalaması';
-    $('.term-credits', node).textContent = s.total ? `${s.graded}/${s.total} ders notlu` : '';
+    $('.term-credits', node).textContent = s.total ? `${s.entered}/${s.total} ders notlu` : '';
     const ungraded = (state.terms[key]?.courses || []).filter((c) => c.elective && !c.grade).length;
     const pruneBtn = $('.prune-electives', node);
     pruneBtn.hidden = !ungraded;
     pruneBtn.textContent = `Notsuz seçmelileri kaldır (${ungraded})`;
     $('.term-summary', node).textContent = s.gpa == null
       ? (s.total ? 'Notu girilen dersler ortalamaya katılır.' : '')
-      : `DNO ${fmtGpa(s.gpa)} · ${s.graded}/${s.total} ders notlu · ${fmtNum(s.credits)} ${UNIT}`;
+      : `DNO ${fmtGpa(s.gpa)} · ${s.entered}/${s.total} ders notlu · ${fmtNum(s.credits)} ${UNIT}`;
 
     for (const row of node.querySelectorAll('.course')) {
       const note = $('.note', row);
@@ -507,6 +522,14 @@ function setupTermEvents() {
       input.setCustomValidity(Number.isNaN(n) ? 'Geçerli bir sayı girin' : '');
       if (Number.isNaN(n)) return;
       c.credit = n;
+      const sel = row.querySelector('[data-f="grade"]');
+      const shownPassFail = !!sel.querySelector(`option[value="${PASS}"]`);
+      if (e.type === 'change' && shownPassFail !== isPassFail(c)) {
+        // 1 UK'ye geçince harf notu Başarılı olur; 1 UK'den çıkınca Başarılı silinir
+        if (isPassFail(c)) c.grade = c.grade && c.grade !== 'FF' && c.grade !== 'FD' ? PASS : '';
+        else if (c.grade === PASS) c.grade = '';
+        sel.replaceWith(gradeSelect(c.grade, isPassFail(c)));
+      }
     } else if (f === 'grade') {
       c.grade = input.value;
     } else if (f === 'name') {

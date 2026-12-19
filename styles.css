@@ -227,7 +227,7 @@ a { color: var(--primary); }
 
 .course-head, .course {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 4.6rem 5.4rem 2.4rem;
+  grid-template-columns: minmax(0, 1fr) 4.6rem 6.4rem 2.4rem;
   gap: 6px;
   align-items: center;
 }
