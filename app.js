@@ -3,8 +3,9 @@
 /* ================= Sabitler ================= */
 
 const STORAGE_KEY = 'gano.v1';
-const DATA_VERSION = 3;
+const DATA_VERSION = 4;
 const UNIT = 'UK'; // Ulusal kredi
+const TERM_ECTS = 30; // Her yarıyıl tamamlanması gereken AKTS
 
 const DEFAULT_SCALE = [
   { id: 'AA', letter: 'AA', point: 4.0 },
@@ -33,6 +34,21 @@ const PASS_LABEL = 'Başarılı';
 const isPassFail = (course) => Number(course.credit) === 1;
 
 const PACKAGES = Array.isArray(window.GANO_PACKAGES) ? window.GANO_PACKAGES : [];
+
+/** AKTS'si girilmemiş paket dersleri için paketteki AKTS (koda, yoksa ada göre). */
+function packageEcts(course) {
+  const name = String(course.name || '').toLocaleLowerCase('tr-TR').replace(/\s+/g, ' ').trim();
+  let byName = '';
+  for (const p of PACKAGES) {
+    for (const list of Object.values(p.terms || {})) {
+      for (const pc of list) {
+        if (course.code && pc.c === course.code) return pc.akts ?? '';
+        if (!byName && name && pc.n.toLocaleLowerCase('tr-TR').replace(/\s+/g, ' ').trim() === name) byName = pc.akts ?? '';
+      }
+    }
+  }
+  return byName;
+}
 
 /* ================= Durum ================= */
 
@@ -81,12 +97,15 @@ function normalizeState(raw) {
               name: String(c.name ?? '').slice(0, 120),
               credit: c.credit === '' || c.credit == null ? '' : Number.isFinite(+c.credit) ? +c.credit : '',
               grade: c.grade == null || dropped.has(String(c.grade)) ? '' : String(c.grade),
+              akts: c.akts === '' || c.akts == null ? '' : Number.isFinite(+c.akts) && +c.akts >= 0 ? +c.akts : '',
             };
             if (isPassFail(course) && course.grade && course.grade !== PASS) {
               course.grade = course.grade === 'FF' || course.grade === 'FD' ? '' : PASS;
             }
             if (c.code) course.code = String(c.code).slice(0, 20); // paket dersleri (görünmez)
             if (c.elective) course.elective = true;
+            // Sürüm 4: AKTS eklendi; daha önce eklenen paket derslerinin AKTS'si paketten doldurulur
+            if ((raw.version || 1) < 4 && c.akts == null) course.akts = packageEcts(course);
             return course;
           }),
       };
@@ -192,9 +211,18 @@ function compute() {
 
   for (const t of terms) {
     let credits = 0, points = 0, graded = 0, allCredits = 0;
+    let ects = 0, ectsKnown = false, openElectives = 0;
     const courses = state.terms[t.key]?.courses || [];
     const entered = courses.filter((c) => (isPassFail(c) ? c.grade === PASS : smap.has(c.grade))).length;
     for (const c of courses) allCredits += Number(c.credit) > 0 ? Number(c.credit) : 0;
+    // Dönem AKTS'si: zorunlu dersler + notu girilmiş (alınmış) seçmeliler
+    for (const c of courses) {
+      const a = Number(c.akts);
+      if (c.akts === '' || !(a >= 0)) continue;
+      ectsKnown = true;
+      if (c.elective && !c.grade) openElectives++;
+      else ects += a;
+    }
     for (const c of courses) {
       const v = gradedValue(c, smap);
       if (!v) continue;
@@ -213,7 +241,7 @@ function compute() {
       gCourses++;
     }
     if (graded) termCount++;
-    perTerm[t.key] = { credits, points, graded, entered, allCredits, total: courses.length, gpa: credits > 0 ? points / credits : null };
+    perTerm[t.key] = { credits, points, graded, entered, allCredits, total: courses.length, gpa: credits > 0 ? points / credits : null, ects, ectsKnown, openElectives };
   }
 
   return {
@@ -330,6 +358,10 @@ function courseRow(termKey, c) {
       el('span', { class: 'mini', text: UNIT }),
       el('input', { type: 'text', 'data-f': 'credit', value: c.credit === '' ? '' : String(c.credit).replace('.', ','), placeholder: UNIT, inputmode: 'decimal', 'aria-label': 'Ulusal kredi' }),
     ]),
+    el('label', { class: 'cell cell-akts' }, [
+      el('span', { class: 'mini', text: 'AKTS' }),
+      el('input', { type: 'text', 'data-f': 'akts', value: c.akts === '' || c.akts == null ? '' : String(c.akts).replace('.', ','), placeholder: 'AKTS', inputmode: 'decimal', 'aria-label': 'AKTS' }),
+    ]),
     el('label', { class: 'cell cell-grade' }, [el('span', { class: 'mini', text: 'Not' }), gradeSelect(c.grade, isPassFail(c))]),
     trashButton('Dersi sil'),
     el('div', { class: 'note', hidden: true }),
@@ -349,16 +381,16 @@ function renderCourseNames() {
   $('#courseNames').replaceChildren(...[...names.values()].sort((a, b) => a.localeCompare(b, 'tr')).map((n) => el('option', { value: n })));
 }
 
-/** Aynı adlı dersin (başka dönemdeki) kredisi */
-function knownCredit(name, exceptId) {
+/** Aynı adlı dersin (başka dönemdeki) UK ve AKTS'si */
+function knownCourse(name, exceptId) {
   const key = repeatKey({ name });
-  if (!key) return '';
+  if (!key) return null;
   for (const t of TERMS) {
     for (const c of state.terms[t.key]?.courses || []) {
-      if (c.id !== exceptId && repeatKey(c) === key && c.credit !== '') return c.credit;
+      if (c.id !== exceptId && repeatKey(c) === key && c.credit !== '') return c;
     }
   }
-  return '';
+  return null;
 }
 
 function renderTerms() {
@@ -413,6 +445,7 @@ function refreshStats() {
     gpaEl.textContent = s.gpa == null ? '–' : fmtGpa(s.gpa);
     gpaEl.className = 'term-gpa ' + (s.gpa == null ? 'none' : gpaClass(s.gpa));
     gpaEl.title = 'Dönem ortalaması';
+    renderTermEcts(node, s);
     const ungraded = (state.terms[key]?.courses || []).filter((c) => c.elective && !c.grade).length;
     const pruneBtn = $('.prune-electives', node);
     pruneBtn.hidden = !ungraded;
@@ -445,6 +478,26 @@ function refreshStats() {
       );
     }
   }
+}
+
+/** Dönem başlığında AKTS durumu ve 30 AKTS kuralı hatırlatması */
+function renderTermEcts(node, s) {
+  const chip = $('.term-akts', node);
+  const note = $('.term-akts-note', node);
+  const show = s.ectsKnown;
+  chip.hidden = !show;
+  note.hidden = true;
+  if (!show) return;
+  const full = s.ects >= TERM_ECTS;
+  chip.textContent = full ? `${fmtNum(s.ects)} AKTS` : `${fmtNum(s.ects)}/${TERM_ECTS} AKTS`;
+  chip.className = 'term-akts ' + (full ? 'full' : 'short');
+  chip.title = `Her yarıyıl en az ${TERM_ECTS} AKTS ders alınmalıdır.`;
+  if (full) return;
+  const missing = fmtNum(TERM_ECTS - s.ects);
+  note.hidden = false;
+  note.textContent = s.openElectives
+    ? `Her yarıyıl ${TERM_ECTS} AKTS ders almanız gerekir. Bu dönem ${missing} AKTS daha seçmeli ders almalısınız; aldığınız seçmelilerin notunu girince sayılır.`
+    : `Her yarıyıl ${TERM_ECTS} AKTS ders almanız gerekir. Bu dönemde ${missing} AKTS eksik.`;
 }
 
 function findCourse(termKey, id) {
@@ -486,7 +539,7 @@ function setupTermEvents() {
     }
 
     if (e.target.closest('.add-course')) {
-      const c = { id: uid(), code: '', name: '', credit: '', grade: '' };
+      const c = { id: uid(), name: '', credit: '', akts: '', grade: '' };
       coursesOf(key).push(c);
       save();
       renderTerms();
@@ -536,6 +589,11 @@ function setupTermEvents() {
         else if (c.grade === PASS) c.grade = '';
         sel.replaceWith(gradeSelect(c.grade, isPassFail(c)));
       }
+    } else if (f === 'akts') {
+      const n = parseNum(input.value);
+      input.setCustomValidity(Number.isNaN(n) ? 'Geçerli bir sayı girin' : '');
+      if (Number.isNaN(n)) return;
+      c.akts = n;
     } else if (f === 'grade') {
       c.grade = input.value;
     } else if (f === 'name') {
@@ -543,10 +601,14 @@ function setupTermEvents() {
       if (c.code && e.type === 'change') delete c.code; // adı değişen paket dersi artık serbest ders
       // Tekrar alınan dersi önerilerden seçince kredisini doldur
       if (e.type === 'change' && c.credit === '') {
-        const k = knownCredit(c.name, c.id);
-        if (k !== '') {
-          c.credit = k;
-          row.querySelector('[data-f="credit"]').value = String(k).replace('.', ',');
+        const k = knownCourse(c.name, c.id);
+        if (k) {
+          c.credit = k.credit;
+          row.querySelector('[data-f="credit"]').value = String(k.credit).replace('.', ',');
+          if ((c.akts === '' || c.akts == null) && k.akts !== '' && k.akts != null) {
+            c.akts = k.akts;
+            row.querySelector('[data-f="akts"]').value = String(k.akts).replace('.', ',');
+          }
         }
       }
       if (e.type === 'change') renderCourseNames();
@@ -922,7 +984,7 @@ async function applyPackage(id) {
     const list = p.terms[t.key] || [];
     const existing = new Set(coursesOf(t.key).map(repeatKey));
     for (const pc of list) {
-      const course = { id: uid(), name: pc.n, credit: pc.uk, grade: '' };
+      const course = { id: uid(), name: pc.n, credit: pc.uk, akts: pc.akts ?? '', grade: '' };
       if (pc.c) course.code = pc.c;
       if (pc.s) course.elective = true;
       if (mode === 'merge' && existing.has(repeatKey(course))) continue;
