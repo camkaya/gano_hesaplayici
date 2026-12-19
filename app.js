@@ -354,7 +354,7 @@ function courseRow(termKey, c) {
   const row = el('div', { class: 'course' + (c.elective ? ' elective' : '') + (target ? ' has-target' : ''), 'data-id': c.id });
   row.append(
     el('div', { class: 'cell-name' }, [
-      el('input', { type: 'text', 'data-f': 'name', value: c.name, placeholder: 'Ders adı', 'aria-label': 'Ders adı', list: 'courseNames', autocomplete: 'off' }),
+      el('div', { class: 'name-text', title: c.name, text: c.name || 'Adsız ders' }),
       c.elective
         ? el('label', { class: 'badge badge-pick' + (c.taken || c.grade ? ' on' : ''), title: 'Bu dönem aldığınız seçmeliyi işaretleyin' }, [
             el('span', { text: 'Seçmeli' }),
@@ -363,13 +363,13 @@ function courseRow(termKey, c) {
           ])
         : null,
     ]),
-    el('label', { class: 'cell cell-credit' }, [
+    el('div', { class: 'cell cell-credit' }, [
       el('span', { class: 'mini', text: UNIT }),
-      el('input', { type: 'text', 'data-f': 'credit', value: c.credit === '' ? '' : String(c.credit).replace('.', ','), placeholder: UNIT, inputmode: 'decimal', 'aria-label': 'Ulusal kredi' }),
+      el('span', { class: 'num-text', title: 'Ulusal kredi', text: c.credit === '' ? '–' : fmtNum(c.credit) }),
     ]),
-    el('label', { class: 'cell cell-akts' }, [
+    el('div', { class: 'cell cell-akts' }, [
       el('span', { class: 'mini', text: 'AKTS' }),
-      el('input', { type: 'text', 'data-f': 'akts', value: c.akts === '' || c.akts == null ? '' : String(c.akts).replace('.', ','), placeholder: 'AKTS', inputmode: 'decimal', 'aria-label': 'AKTS' }),
+      el('span', { class: 'num-text', title: 'AKTS', text: c.akts === '' || c.akts == null ? '–' : fmtNum(c.akts) }),
     ]),
     el('label', { class: 'cell cell-grade' }, [el('span', { class: 'mini', text: 'Not' }), gradeSelect(c.grade, isPassFail(c))]),
     el('span', { class: 'cell-target' }, target ? [el('span', { class: 'target-chip', title: 'Hedef sekmesinden aktarılan hedef not', text: `Hedef ${target.letter}` })] : []),
@@ -379,20 +379,8 @@ function courseRow(termKey, c) {
   return row;
 }
 
-/** Ders adı önerileri: diğer dönemlerde girilmiş dersler (tekrar alırken aynı adı seçmek için). */
-function renderCourseNames() {
-  const names = new Map();
-  for (const t of TERMS) {
-    for (const c of state.terms[t.key]?.courses || []) {
-      const n = c.name.trim();
-      if (n && !names.has(repeatKey(c))) names.set(repeatKey(c), n);
-    }
-  }
-  $('#courseNames').replaceChildren(...[...names.values()].sort((a, b) => a.localeCompare(b, 'tr')).map((n) => el('option', { value: n })));
-}
-
 /** Aynı adlı dersin (başka dönemdeki) UK ve AKTS'si */
-function knownCourse(name, exceptId) {
+function knownCourse(name, exceptId = null) {
   const key = repeatKey({ name });
   if (!key) return null;
   for (const t of TERMS) {
@@ -403,13 +391,62 @@ function knownCourse(name, exceptId) {
   return null;
 }
 
+/** Ders ekleme penceresi: ad, UK ve AKTS bir kez girilir, sonra değiştirilemez. */
+function openCourseDialog(key) {
+  const dlg = $('#courseDialog');
+  const form = $('form', dlg);
+  form.reset();
+  $('.course-dlg-term', dlg).textContent = `${TERM_BY_KEY[key].name} (${TERM_BY_KEY[key].season})`;
+  $('.course-dlg-error', dlg).hidden = true;
+  dlg.dataset.term = key;
+  dlg.showModal();
+  form.elements.name.focus();
+}
+
+function setupCourseDialog() {
+  const dlg = $('#courseDialog');
+  const form = $('form', dlg);
+  const err = $('.course-dlg-error', dlg);
+  const fail = (msg, field) => {
+    err.textContent = msg;
+    err.hidden = false;
+    field.focus();
+  };
+  // Daha önce alınmış bir dersin adı yazılırsa UK ve AKTS'yi doldur (tekrar alırken)
+  form.elements.name.addEventListener('change', () => {
+    const k = knownCourse(form.elements.name.value);
+    if (!k) return;
+    if (form.elements.credit.value === '') form.elements.credit.value = String(k.credit).replace('.', ',');
+    if (form.elements.akts.value === '' && k.akts !== '' && k.akts != null) form.elements.akts.value = String(k.akts).replace('.', ',');
+  });
+  $('[value="cancel"]', dlg).addEventListener('click', (e) => {
+    e.preventDefault();
+    dlg.close();
+  });
+  form.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const name = form.elements.name.value.trim();
+    const credit = parseNum(form.elements.credit.value);
+    const akts = parseNum(form.elements.akts.value);
+    if (!name) return fail('Ders adını yazın.', form.elements.name);
+    if (credit === '' || Number.isNaN(credit)) return fail('UK için geçerli bir sayı girin.', form.elements.credit);
+    if (akts === '' || Number.isNaN(akts)) return fail('AKTS için geçerli bir sayı girin.', form.elements.akts);
+    const key = dlg.dataset.term;
+    coursesOf(key).push({ id: uid(), name: name.slice(0, 120), credit, akts, grade: '' });
+    openTerms.add(key);
+    save();
+    renderTerms();
+    dlg.close();
+    toast(`“${name}” eklendi.`);
+  });
+}
+
 function renderTerms() {
   const list = $('#termList');
   const tpl = $('#termTpl');
   list.replaceChildren();
   let lastYear = 0;
 
-  renderCourseNames();
 
   for (const t of visibleTerms()) {
     if (t.year !== lastYear) {
@@ -568,11 +605,7 @@ function setupTermEvents() {
     }
 
     if (e.target.closest('.add-course')) {
-      const c = { id: uid(), name: '', credit: '', akts: '', grade: '' };
-      coursesOf(key).push(c);
-      save();
-      renderTerms();
-      $(`.course[data-id="${c.id}"] [data-f="name"]`)?.focus();
+      openCourseDialog(key);
       return;
     }
 
@@ -605,25 +638,8 @@ function setupTermEvents() {
     if (!c) return;
     const f = input.dataset.f;
 
-    if (f === 'credit') {
-      const n = parseNum(input.value);
-      input.setCustomValidity(Number.isNaN(n) ? 'Geçerli bir sayı girin' : '');
-      if (Number.isNaN(n)) return;
-      c.credit = n;
-      const sel = row.querySelector('[data-f="grade"]');
-      const shownPassFail = !!sel.querySelector(`option[value="${PASS}"]`);
-      if (e.type === 'change' && shownPassFail !== isPassFail(c)) {
-        // 1 UK'ye geçince harf notu Başarılı olur; 1 UK'den çıkınca Başarılı silinir
-        if (isPassFail(c)) c.grade = c.grade && c.grade !== 'FF' && c.grade !== 'FD' ? PASS : '';
-        else if (c.grade === PASS) c.grade = '';
-        sel.replaceWith(gradeSelect(c.grade, isPassFail(c)));
-      }
-    } else if (f === 'akts') {
-      const n = parseNum(input.value);
-      input.setCustomValidity(Number.isNaN(n) ? 'Geçerli bir sayı girin' : '');
-      if (Number.isNaN(n)) return;
-      c.akts = n;
-    } else if (f === 'taken') {
+    // Ders adı, UK ve AKTS değiştirilemez; yalnızca not ve "Alıyorum" düzenlenir
+    if (f === 'taken') {
       if (e.type !== 'change') return;
       if (input.checked) c.taken = true;
       else delete c.taken;
@@ -640,22 +656,6 @@ function setupTermEvents() {
           box.closest('.badge-pick').classList.toggle('on', box.checked);
         }
       }
-    } else if (f === 'name') {
-      c.name = input.value;
-      if (c.code && e.type === 'change') delete c.code; // adı değişen paket dersi artık serbest ders
-      // Tekrar alınan dersi önerilerden seçince kredisini doldur
-      if (e.type === 'change' && c.credit === '') {
-        const k = knownCourse(c.name, c.id);
-        if (k) {
-          c.credit = k.credit;
-          row.querySelector('[data-f="credit"]').value = String(k.credit).replace('.', ',');
-          if ((c.akts === '' || c.akts == null) && k.akts !== '' && k.akts != null) {
-            c.akts = k.akts;
-            row.querySelector('[data-f="akts"]').value = String(k.akts).replace('.', ',');
-          }
-        }
-      }
-      if (e.type === 'change') renderCourseNames();
     }
     save();
     refreshStats();
@@ -1076,6 +1076,14 @@ function maybeWelcome(openedWithBackup) {
 
 /* ================= Sekmeler ================= */
 
+/** Dönemler sekmesine geçip yarıyılı açar ve ona kaydırır. */
+function goToTerm(key) {
+  openTerms.add(key);
+  document.querySelector('.tab[data-tab="terms"]').click();
+  renderTerms();
+  document.querySelector(`.term[data-term="${key}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
 function setupTabs() {
   const tabs = document.querySelectorAll('.tab');
   tabs.forEach((tab) =>
@@ -1158,6 +1166,7 @@ function renderAll() {
 
 setupTabs();
 setupTermEvents();
+setupCourseDialog();
 setupScaleEvents();
 setupSettingsEvents();
 setupBackup();

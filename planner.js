@@ -157,6 +157,17 @@ function termLabel(t, extra) {
 /** Plana giren dersler: zorunlular ve Dönemler sekmesinde "Alıyorum" ile işaretlenen seçmeliler */
 const isIncluded = (p) => !p.elective || p.taken;
 
+/** Planlanan yarıyıl ve öncesinde 30 AKTS'si dolmamış en erken yarıyıl (yoksa null) */
+function firstShortTerm(scope) {
+  const per = compute().perTerm;
+  const last = scope === SCOPE_ALL ? TERMS.length - 1 : TERMS.indexOf(TERM_BY_KEY[scope]);
+  for (const t of TERMS.slice(0, last + 1)) {
+    const ects = per[t.key]?.ects || 0;
+    if (ects < TERM_ECTS) return { term: t, ects };
+  }
+  return null;
+}
+
 /** Hedef notların aktarılmasına engel olan durumlar (boşsa aktarılabilir) */
 function transferBlockers(scope, ects) {
   const t = TERM_BY_KEY[scope];
@@ -368,11 +379,28 @@ function renderGoal(replan = true) {
   box.replaceChildren();
   const max = topPoint();
 
+  const retakesCard = $('#goalRetakesCard');
   if (target == null || target > max) {
     box.append(el('p', { class: 'goal-msg', text: target == null ? 'Hedeflediğiniz GANO’yu yazın (ör. 3,00).' : `Hedef en fazla ${fmtGpa(max)} olabilir.` }));
-    renderRetakes(counted, pending, target);
+    retakesCard.hidden = true;
     return;
   }
+
+  // Ön koşul: planlanan yarıyıl ve öncekilerin hepsinde 30 AKTS dolmuş olmalı
+  const short = firstShortTerm(planner.scope);
+  if (short) {
+    const upTo = planner.scope === SCOPE_ALL ? 'bütün yarıyıllarda' : `${TERM_BY_KEY[planner.scope].name}’a kadar her yarıyılda (o yarıyıl dahil)`;
+    box.append(
+      el('div', { class: 'goal-gate' }, [
+        el('strong', { text: `Önce ${short.term.name}’ı tamamlayın.` }),
+        el('p', { text: `Hedef hesabı için Dönemler sekmesinde ${upTo} ${TERM_ECTS} AKTS dolmuş olmalı. ${short.term.name}’da ${fmtNum(short.ects)}/${TERM_ECTS} AKTS var; aldığınız seçmelileri “Alıyorum” ile işaretleyin, eksik dersleri ve AKTS’leri girin.` }),
+        el('button', { class: 'btn', type: 'button', 'data-act': 'goto-term', 'data-term': short.term.key, text: `${short.term.name}’a git` }),
+      ]),
+    );
+    retakesCard.hidden = true;
+    return;
+  }
+  retakesCard.hidden = false;
 
   let plan = null;
   if (items.length) {
@@ -586,6 +614,8 @@ function setupGoal() {
   tab.addEventListener('click', (e) => {
     if (e.target.closest('[data-act="replan"]')) renderGoal(true);
     if (e.target.closest('[data-act="transfer"]')) transferTargets();
+    const go = e.target.closest('[data-act="goto-term"]');
+    if (go) goToTerm(go.dataset.term);
   });
 
   document.addEventListener('tabchange', (e) => {

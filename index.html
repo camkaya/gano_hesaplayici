@@ -52,7 +52,6 @@
 
     <section id="tab-terms" class="tab-panel" role="tabpanel">
       <div id="termList"></div>
-      <datalist id="courseNames"></datalist>
     </section>
 
     <section id="tab-goal" class="tab-panel" role="tabpanel" hidden>
@@ -74,7 +73,7 @@
 
       <div class="card" id="goalResult"></div>
 
-      <div class="card">
+      <div class="card" id="goalRetakesCard">
         <h2>Yükseltilebilecek dersler</h2>
         <p class="muted">GANO’nuza en çok katkı yapacak dersler üstte. Notu seçip dersi işaretlerseniz, hedef hesabı o dersin bu notla yükseltildiği varsayımıyla yapılır.</p>
         <div id="goalRetakes"></div>
@@ -157,6 +156,30 @@
       <div class="dialog-actions">
         <button class="btn" value="add" id="welcomeAdd">Evet, müfredatı ekle</button>
         <button class="btn btn-ghost" value="skip" id="welcomeSkip">Hayır, dersleri kendim ekleyeceğim</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="courseDialog" class="dialog">
+    <form method="dialog" novalidate>
+      <h2>Ders ekle</h2>
+      <p class="muted course-dlg-term"></p>
+      <label class="dlg-field">Ders adı
+        <input type="text" name="name" maxlength="120" autocomplete="off" placeholder="Ör. Matematik I">
+      </label>
+      <div class="dlg-row">
+        <label class="dlg-field">UK
+          <input type="text" name="credit" inputmode="decimal" autocomplete="off" placeholder="3">
+        </label>
+        <label class="dlg-field">AKTS
+          <input type="text" name="akts" inputmode="decimal" autocomplete="off" placeholder="4">
+        </label>
+      </div>
+      <p class="muted small">Eklendikten sonra ders adı, UK ve AKTS değiştirilemez; gerekirse dersi silip yeniden ekleyebilirsiniz.</p>
+      <p class="course-dlg-error" hidden></p>
+      <div class="dialog-actions dlg-buttons">
+        <button class="btn" type="submit">Ekle</button>
+        <button class="btn btn-ghost" value="cancel">Vazgeç</button>
       </div>
     </form>
   </dialog>

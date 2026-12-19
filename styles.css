@@ -168,6 +168,7 @@ a { color: var(--primary); }
 .year-label:first-child { margin-top: 4px; }
 
 .term {
+  scroll-margin-top: 84px;
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius);
@@ -267,7 +268,31 @@ a { color: var(--primary); }
 .course { margin-bottom: 6px; }
 .course .cell { display: block; min-width: 0; }
 .cell-name { position: relative; min-width: 0; }
-.course.elective input[data-f="name"] { padding-right: 10rem; }
+.name-text {
+  padding: 9px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: #fffdf8;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+.course.elective .name-text { padding-right: 10rem; }
+.num-text {
+  display: block;
+  text-align: center;
+  padding: 9px 4px;
+  border-radius: 10px;
+  background: var(--surface-2);
+  border: 1px solid transparent;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+.dlg-field { display: grid; gap: 6px; font-size: .85rem; font-weight: 600; color: var(--muted); margin-bottom: 10px; }
+.dlg-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.course-dlg-error { color: var(--danger); font-weight: 600; }
+.dlg-buttons { flex-direction: row-reverse; justify-content: flex-start; margin-top: 6px; }
 .badge {
   position: absolute;
   right: 8px;
@@ -297,7 +322,7 @@ a { color: var(--primary); }
 .badge-pick input:disabled { cursor: default; }
 .term-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
 .course .mini { display: none; }
-.course.repeated input[data-f="name"] { text-decoration: line-through; text-decoration-color: var(--muted); color: var(--muted); }
+.course.repeated .name-text { text-decoration: line-through; text-decoration-color: var(--muted); color: var(--muted); }
 .course .note { grid-column: 1 / -1; font-size: .75rem; color: var(--muted); margin: -2px 2px 4px; }
 
 input[type="text"], select {
@@ -359,7 +384,8 @@ select:has(option[value=""]:checked) { color: var(--muted); }
   .course .mini { display: inline; font-size: .75rem; font-weight: 700; color: var(--muted); min-width: 1.8rem; }
   .course .icon-btn { grid-area: del; }
   .course.elective { padding-top: 12px; }
-  .course.elective input[data-f="name"] { padding-right: 10px; }
+  .course.elective .name-text { padding-right: 10px; }
+  .course .num-text { flex: 1; }
   .badge { top: -9px; right: 10px; transform: none; border: 1px solid #cfdcec; }
   .course .note { margin: 2px 2px 0; }
   .term-head { padding: 12px 14px; }
@@ -540,6 +566,9 @@ select:has(option[value=""]:checked) { color: var(--muted); }
 .goal-transfer-why ul { margin: 4px 0 0; padding-left: 18px; }
 .goal-transfer-why li { margin: 2px 0; }
 .goal-transfer-note { margin-top: 12px !important; }
+.goal-gate { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; padding: 12px 14px; border-radius: 12px; font-size: .9rem; background: #fbf0dc; border: 1px solid #efdcb6; color: #7a5720; }
+.goal-gate strong { font-size: 1rem; }
+.goal-gate p { margin: 0 !important; }
 .goal-assume { font-size: .85rem; padding: 8px 12px; margin: -4px 0 12px; border-radius: 10px; background: #f4f7fb; border: 1px solid #cfdcec; color: var(--primary-dark); }
 .goal-ects { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 12px; margin: 4px 0 10px; font-size: .85rem; border: 1px solid; }
 .goal-ects.short { background: #fbf0dc; border-color: #efdcb6; color: #8a6424; }
