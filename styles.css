@@ -540,6 +540,7 @@ select:has(option[value=""]:checked) { color: var(--muted); }
 .goal-transfer-why ul { margin: 4px 0 0; padding-left: 18px; }
 .goal-transfer-why li { margin: 2px 0; }
 .goal-transfer-note { margin-top: 12px !important; }
+.goal-assume { font-size: .85rem; padding: 8px 12px; margin: -4px 0 12px; border-radius: 10px; background: #f4f7fb; border: 1px solid #cfdcec; color: var(--primary-dark); }
 .goal-ects { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 12px; margin: 4px 0 10px; font-size: .85rem; border: 1px solid; }
 .goal-ects.short { background: #fbf0dc; border-color: #efdcb6; color: #8a6424; }
 .goal-ects.full { background: #edf4e8; border-color: #d3e4cc; color: #3f6f4a; }
