@@ -39,6 +39,17 @@
       <div class="trend" id="trend" aria-label="Dönem ortalamaları grafiği"></div>
     </section>
 
+    <div id="backupBanner" class="banner" role="alert" hidden>
+      <div class="banner-text">
+        <strong>Yedek almayı unutmayın</strong>
+        <span id="bannerText"></span>
+      </div>
+      <div class="banner-actions">
+        <button class="btn btn-small" id="bannerBackup">Şimdi yedekle</button>
+        <button class="btn btn-small btn-ghost" id="bannerLater">Sonra</button>
+      </div>
+    </div>
+
     <nav class="tabs" role="tablist">
       <button role="tab" class="tab active" data-tab="terms" aria-selected="true">Dönemler</button>
       <button role="tab" class="tab" data-tab="scale" aria-selected="false">Harf Notları</button>
@@ -84,14 +95,32 @@
         </label>
       </div>
 
-      <div class="card">
+      <div class="card" id="backupCard">
         <h2>Yedekleme</h2>
-        <p class="muted">Verileriniz yalnızca bu cihazdaki tarayıcıda saklanır. Başka bir cihaza taşımak için yedek dosyası indirip orada içe aktarın.</p>
-        <div class="row-actions">
-          <button class="btn" id="exportBtn">Yedeği indir (.json)</button>
-          <label class="btn btn-ghost" for="importFile">Yedeği içe aktar</label>
-          <input type="file" id="importFile" accept="application/json,.json" hidden>
+        <p class="muted">Verileriniz yalnızca bu cihazdaki tarayıcıda saklanır. Tarayıcı verileri temizlenirse veya cihaz değişirse dersleriniz kaybolur; düzenli yedek alın.</p>
+        <p class="backup-status" id="backupStatus"></p>
+
+        <div class="backup-option">
+          <div>
+            <strong>Yedek bağlantısı</strong> <span class="pill">Önerilen</span>
+            <p class="muted">Tüm verileriniz tek bir bağlantıya sığar. Kendinize WhatsApp mesajı, e-posta veya not olarak kaydedin. Bağlantıyı açtığınızda veriler herhangi bir cihaza geri yüklenir.</p>
+          </div>
+          <button class="btn" id="linkBtn">Bağlantıyı paylaş / kopyala</button>
         </div>
+
+        <div class="backup-option">
+          <div>
+            <strong>Yedek dosyası</strong>
+            <p class="muted">.json dosyası olarak Google Drive, iCloud veya e-postaya kaydedin.</p>
+          </div>
+          <div class="row-actions">
+            <button class="btn btn-ghost" id="exportBtn">Dosyayı kaydet</button>
+            <label class="btn btn-ghost" for="importFile">Dosyadan geri yükle</label>
+            <input type="file" id="importFile" accept="application/json,.json" hidden>
+          </div>
+        </div>
+
+        <p class="muted small" id="persistInfo" hidden></p>
       </div>
 
       <div class="card danger">

@@ -104,9 +104,26 @@ let state = loadState();
 function save() {
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    setMeta({ changedAt: Date.now() });
+    requestPersistence();
   } catch {
     toast('Kaydedilemedi: tarayıcı depolama alanı dolu veya kapalı.');
   }
+}
+
+/* Yedekleme bilgisi (yedeğin içine girmez) */
+const META_KEY = 'gano.meta.v1';
+function getMeta() {
+  try {
+    return JSON.parse(localStorage.getItem(META_KEY)) || {};
+  } catch {
+    return {};
+  }
+}
+function setMeta(patch) {
+  try {
+    localStorage.setItem(META_KEY, JSON.stringify({ ...getMeta(), ...patch }));
+  } catch { /* yoksay */ }
 }
 
 function coursesOf(key) {
@@ -330,6 +347,7 @@ function renderTerms() {
 
 function refreshStats() {
   const r = compute();
+  updateBackupUi();
 
   // Özet
   $('#ganoValue').textContent = fmtGpa(r.gano);
@@ -563,14 +581,233 @@ function setupSettingsEvents() {
     renderTerms();
   });
 
-  $('#exportBtn').addEventListener('click', () => {
-    const data = JSON.stringify({ app: 'gano-hesaplayici', exportedAt: new Date().toISOString(), ...state }, null, 2);
-    const blob = new Blob([data], { type: 'application/json' });
-    const a = el('a', { href: URL.createObjectURL(blob), download: `gano-yedek-${new Date().toISOString().slice(0, 10)}.json` });
-    document.body.append(a);
-    a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  $('#wipeBtn').addEventListener('click', () => {
+    if (!confirm('Tüm dersler ve ayarlar silinecek. Emin misiniz?')) return;
+    state = defaultState();
+    save();
+    localStorage.removeItem(META_KEY);
+    openTerms.clear();
+    openTerms.add('y1');
+    renderAll();
+    toast('Tüm veriler silindi.');
+  });
+}
+
+/* ================= Yedekleme ================= */
+
+const DAY = 24 * 60 * 60 * 1000;
+const BACKUP_REMIND_DAYS = 7;
+const SNOOZE_DAYS = 3;
+const LINK_PREFIX = '#yedek=';
+
+function courseCount(st = state) {
+  return Object.values(st.terms || {}).reduce((n, t) => n + (t.courses?.length || 0), 0);
+}
+
+/** Yedeğe girecek veri: boş dönemler ve ders kimlikleri olmadan (bağlantı kısa kalsın). */
+function backupPayload() {
+  const terms = {};
+  for (const [key, t] of Object.entries(state.terms)) {
+    if (t.courses.length) terms[key] = { courses: t.courses.map(({ id, ...c }) => c) };
+  }
+  return { app: 'gano-hesaplayici', v: DATA_VERSION, at: new Date().toISOString(), scale: state.scale, settings: state.settings, terms };
+}
+
+const b64url = {
+  enc(bytes) {
+    let bin = '';
+    for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+    return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  },
+  dec(str) {
+    const bin = atob(str.replace(/-/g, '+').replace(/_/g, '/'));
+    return Uint8Array.from(bin, (ch) => ch.charCodeAt(0));
+  },
+};
+
+async function pipeBytes(bytes, transform) {
+  return new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(transform)).arrayBuffer());
+}
+
+async function encodeBackup(obj) {
+  const json = new TextEncoder().encode(JSON.stringify(obj));
+  if ('CompressionStream' in window) {
+    try {
+      return 'z' + b64url.enc(await pipeBytes(json, new CompressionStream('deflate-raw')));
+    } catch { /* sıkıştırmasız devam */ }
+  }
+  return 'j' + b64url.enc(json);
+}
+
+async function decodeBackup(str) {
+  const kind = str[0];
+  const bytes = b64url.dec(str.slice(1));
+  const raw = kind === 'z' ? await pipeBytes(bytes, new DecompressionStream('deflate-raw')) : bytes;
+  return JSON.parse(new TextDecoder().decode(raw));
+}
+
+function appUrl() {
+  return location.origin + location.pathname;
+}
+
+function markBackedUp() {
+  setMeta({ backupAt: Date.now(), snoozeUntil: 0 });
+  updateBackupUi();
+}
+
+async function copyText(text) {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    // Pano erişimi yoksa kullanıcının elle kopyalaması için göster
+    return window.prompt('Bağlantıyı kopyalayıp güvenli bir yere kaydedin:', text) !== null;
+  }
+}
+
+async function shareBackupLink() {
+  if (!courseCount()) return toast('Yedeklenecek ders yok.');
+  const url = appUrl() + LINK_PREFIX + (await encodeBackup(backupPayload()));
+  if (navigator.share && matchMedia('(pointer: coarse)').matches) {
+    try {
+      await navigator.share({
+        title: 'GANO yedeğim',
+        text: `GANO Hesaplayıcı yedeğim (${new Date().toLocaleDateString('tr-TR')}). Bağlantıyı açınca notlarım geri yüklenir.`,
+        url,
+      });
+      markBackedUp();
+      toast('Yedek bağlantısı paylaşıldı.');
+      return;
+    } catch (err) {
+      if (err?.name === 'AbortError') return; // kullanıcı vazgeçti
+    }
+  }
+  if (await copyText(url)) {
+    markBackedUp();
+    toast('Yedek bağlantısı kopyalandı. Notlar uygulamasına veya e-postanıza yapıştırın.');
+  }
+}
+
+async function saveBackupFile() {
+  if (!courseCount()) return toast('Yedeklenecek ders yok.');
+  const name = `gano-yedek-${new Date().toISOString().slice(0, 10)}.json`;
+  const data = JSON.stringify(backupPayload(), null, 2);
+  const file = new File([data], name, { type: 'application/json' });
+
+  if (navigator.canShare?.({ files: [file] }) && matchMedia('(pointer: coarse)').matches) {
+    try {
+      await navigator.share({ files: [file], title: 'GANO yedeğim' });
+      markBackedUp();
+      toast('Yedek dosyası paylaşıldı.');
+      return;
+    } catch (err) {
+      if (err?.name === 'AbortError') return;
+    }
+  }
+  const a = el('a', { href: URL.createObjectURL(file), download: name });
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  markBackedUp();
+  toast('Yedek dosyası indirildi. Drive, iCloud veya e-postanıza da kaydedin.');
+}
+
+function restoreFrom(parsed, source) {
+  if (!parsed || typeof parsed !== 'object' || !parsed.terms) throw new Error('format');
+  const incoming = normalizeState(parsed);
+  const n = courseCount(incoming);
+  const when = parsed.at || parsed.exportedAt;
+  const dateText = when ? ` (${new Date(when).toLocaleDateString('tr-TR')} tarihli)` : '';
+  const msg = courseCount()
+    ? `${source}${dateText} ${n} ders bulundu. Bu cihazdaki mevcut verilerin yerine yüklensin mi?`
+    : `${source}${dateText} ${n} ders bulundu. Yüklensin mi?`;
+  if (!confirm(msg)) return false;
+  state = incoming;
+  save();
+  markBackedUp(); // geri yüklenen veri zaten bir yedekte duruyor
+  openTerms.clear();
+  const withData = TERMS.filter((t) => hasCourses(t.key));
+  openTerms.add(withData.length ? withData[withData.length - 1].key : 'y1');
+  renderAll();
+  toast('Yedek geri yüklendi.');
+  return true;
+}
+
+async function importFromHash() {
+  if (!location.hash.startsWith(LINK_PREFIX)) return;
+  const code = location.hash.slice(LINK_PREFIX.length);
+  // Bağlantıyı adres çubuğundan temizle (yenilemede tekrar sormasın)
+  history.replaceState(null, '', appUrl());
+  try {
+    restoreFrom(await decodeBackup(code), 'Yedek bağlantısında');
+  } catch {
+    toast('Yedek bağlantısı okunamadı. Bağlantının tamamını kopyaladığınızdan emin olun.');
+  }
+}
+
+let persistAsked = false;
+async function requestPersistence() {
+  if (persistAsked || !navigator.storage?.persist || !courseCount()) return;
+  persistAsked = true;
+  try {
+    if (!(await navigator.storage.persisted())) await navigator.storage.persist();
+  } catch { /* desteklenmiyor */ }
+  updateBackupUi();
+}
+
+const isIos = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const isStandalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+
+async function updateBackupUi() {
+  const meta = getMeta();
+  const n = courseCount();
+  const now = Date.now();
+
+  // Durum metni
+  const status = $('#backupStatus');
+  if (!n) status.textContent = 'Henüz ders eklenmedi.';
+  else if (!meta.backupAt) status.textContent = '⚠️ Henüz hiç yedek almadınız.';
+  else {
+    const days = Math.floor((now - meta.backupAt) / DAY);
+    const ago = days === 0 ? 'bugün' : days === 1 ? 'dün' : `${days} gün önce`;
+    const dirty = (meta.changedAt || 0) > meta.backupAt;
+    status.textContent = `Son yedek: ${ago}` + (dirty ? ' · sonrasında değişiklik yapıldı' : ' · güncel ✓');
+  }
+
+  // Hatırlatma bandı
+  const dirty = n > 0 && (meta.changedAt || 0) > (meta.backupAt || 0);
+  const due = meta.backupAt ? now - meta.backupAt > BACKUP_REMIND_DAYS * DAY : n >= 3;
+  const snoozed = (meta.snoozeUntil || 0) > now;
+  const banner = $('#backupBanner');
+  banner.hidden = !(dirty && due && !snoozed);
+  if (!banner.hidden) {
+    $('#bannerText').textContent = meta.backupAt
+      ? `Son yedeğinizin üzerinden ${Math.floor((now - meta.backupAt) / DAY)} gün geçti ve yeni değişiklikler var.`
+      : 'Notlarınız yalnızca bu tarayıcıda duruyor. Tarayıcı verileri silinirse kaybolur.';
+  }
+
+  // Kalıcı depolama / iOS ipucu
+  const info = [];
+  if (isIos && !isStandalone()) {
+    info.push('iPhone/iPad: Safari, ana ekrana eklenmemiş sitelerin verilerini bir süre kullanılmazsa silebilir. Paylaş → “Ana Ekrana Ekle” ile uygulamayı yükleyin.');
+  }
+  try {
+    if (navigator.storage?.persisted && (await navigator.storage.persisted())) {
+      info.push('Bu tarayıcı verilerinizi kalıcı olarak saklıyor; yer açmak için otomatik silmez. Yine de “tarayıcı verilerini temizle” işlemine karşı yedek alın.');
+    }
+  } catch { /* yoksay */ }
+  $('#persistInfo').textContent = info.join(' ');
+  $('#persistInfo').hidden = !info.length;
+}
+
+function setupBackup() {
+  $('#linkBtn').addEventListener('click', shareBackupLink);
+  $('#exportBtn').addEventListener('click', saveBackupFile);
+  $('#bannerBackup').addEventListener('click', shareBackupLink);
+  $('#bannerLater').addEventListener('click', () => {
+    setMeta({ snoozeUntil: Date.now() + SNOOZE_DAYS * DAY });
+    updateBackupUi();
   });
 
   $('#importFile').addEventListener('change', async (e) => {
@@ -578,27 +815,13 @@ function setupSettingsEvents() {
     e.target.value = '';
     if (!file) return;
     try {
-      const parsed = JSON.parse(await file.text());
-      if (!parsed || typeof parsed !== 'object' || !parsed.terms) throw new Error('format');
-      if (!confirm('Mevcut verilerin yerine yedekteki veriler yüklensin mi?')) return;
-      state = normalizeState(parsed);
-      save();
-      renderAll();
-      toast('Yedek içe aktarıldı.');
+      restoreFrom(JSON.parse(await file.text()), 'Yedek dosyasında');
     } catch {
       toast('Dosya okunamadı. Geçerli bir GANO yedeği seçin.');
     }
   });
 
-  $('#wipeBtn').addEventListener('click', () => {
-    if (!confirm('Tüm dersler ve ayarlar silinecek. Emin misiniz?')) return;
-    state = defaultState();
-    save();
-    openTerms.clear();
-    openTerms.add('y1');
-    renderAll();
-    toast('Tüm veriler silindi.');
-  });
+  window.addEventListener('hashchange', importFromHash);
 }
 
 /* ================= Sekmeler ================= */
@@ -685,5 +908,7 @@ setupTabs();
 setupTermEvents();
 setupScaleEvents();
 setupSettingsEvents();
+setupBackup();
 setupPwa();
 renderAll();
+importFromHash();

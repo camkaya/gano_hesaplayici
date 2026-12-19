@@ -394,3 +394,51 @@ input[type="number"]::-webkit-outer-spin-button { -webkit-appearance: none; marg
 .gpa-good { color: var(--good); }
 .gpa-mid { color: var(--mid); }
 .gpa-bad { color: var(--bad); }
+
+/* Yedekleme */
+.banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-top: 12px;
+  padding: 12px 14px;
+  border-radius: var(--radius);
+  background: #fef3c7;
+  border: 1px solid #fcd34d;
+  color: #78350f;
+  font-size: .9rem;
+}
+@media (prefers-color-scheme: dark) {
+  .banner { background: #3a2a0a; border-color: #92400e; color: #fde68a; }
+}
+.banner-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1 1 260px; }
+.banner-actions { display: flex; gap: 8px; }
+.banner .btn-ghost { color: inherit; border-color: currentColor; }
+
+.backup-status { font-weight: 600; font-size: .92rem; }
+.backup-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 12px 0;
+  border-top: 1px solid var(--border);
+}
+.backup-option > div:first-child { flex: 1 1 280px; }
+.backup-option p { margin: 4px 0 0; }
+.backup-option .row-actions { margin-top: 0; }
+.pill {
+  font-size: .7rem;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--primary-soft);
+  color: var(--primary);
+  vertical-align: middle;
+}
+@media (prefers-color-scheme: dark) { .pill { color: #fff; } }
+.small { font-size: .82rem; }
+#persistInfo { margin: 8px 0 0; padding-top: 10px; border-top: 1px solid var(--border); }

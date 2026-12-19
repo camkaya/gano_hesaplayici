@@ -10,9 +10,21 @@ Dönem ortalaması (DNO) ve genel ağırlıklı not ortalaması (GANO) hesaplaya
 - **Dönem ortalaması + genel ortalama**: her dönemin DNO'su başlığında, GANO ve dönem grafiği en üstte.
 - **Harf notu karşılıkları düzenlenebilir**: harf ekle/sil/yeniden adlandır, katsayıyı değiştir; "ortalamaya katılmaz" notlar (Muaf, Geçti vb.) hesaba girmez.
 - **Tekrar alınan dersler**: aynı ders kodu birden fazla dönemde varsa GANO'ya yalnızca son not katılır (Ayarlar'dan kapatılabilir). `fiz101`, `FIZ 101`, `FİZ101` aynı ders sayılır.
-- **Yedekleme**: JSON olarak indir / içe aktar (cihaz değiştirmek için).
+- **Veri kaybına karşı koruma** (aşağıya bakın): yedek bağlantısı, yedek dosyası, yedek hatırlatıcısı, kalıcı depolama izni.
 - **Gizlilik**: hiçbir sunucu yok; veriler kullanıcının kendi tarayıcısında (`localStorage`) durur.
 - Karanlık mod, mobil uyumlu arayüz, silmeyi geri alma, yeni sürüm çıkınca "Güncelle" bildirimi.
+
+## Veri kaybına karşı koruma
+
+Sunucu olmadığı için veriler tarayıcıda durur. Kullanıcı "tarayıcı verilerini temizle" derse veya telefonunu değiştirirse veriler gider. Bunun için:
+
+- **Yedek bağlantısı** (önerilen): Tüm veriler sıkıştırılıp tek bir bağlantıya konur (ör. 4 ders ≈ 500 karakter). Telefonda paylaşım menüsü açılır (WhatsApp, Notlar, e-posta), bilgisayarda panoya kopyalanır. Bağlantı açılınca, onay sorulduktan sonra veriler geri yüklenir. Veriler adresin `#` kısmında durduğu için sunucuya hiç gönderilmez.
+- **Yedek dosyası**: `.json` olarak indirilir veya telefonda doğrudan Drive/iCloud'a paylaşılır; "Dosyadan geri yükle" ile geri alınır.
+- **Hatırlatıcı**: En az 3 ders girilip hiç yedek alınmamışsa ya da son yedekten 7 gün geçip yeni değişiklik yapılmışsa sarı bir uyarı çıkar. "Sonra" denirse 3 gün susar. Ayarlar'da son yedeğin tarihi görünür.
+- **Kalıcı depolama**: Tarayıcıdan `navigator.storage.persist()` ile izin istenir; böylece disk dolduğunda tarayıcı verileri kendiliğinden silmez. (Kullanıcının elle temizlemesini engellemez.)
+- **iPhone uyarısı**: Safari, ana ekrana eklenmemiş sitelerin verilerini bir süre kullanılmazsa silebilir. iOS'ta uygulama yüklü değilse "Ana Ekrana Ekle" önerisi gösterilir.
+
+Verileri gerçekten "kaybolmaz" hale getirmenin tek yolu hesap + bulut senkronizasyonudur (aşağıda *İleride* bölümüne bakın).
 
 ## Hesaplama
 
