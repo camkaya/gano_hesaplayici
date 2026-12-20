@@ -387,6 +387,7 @@ select:has(option[value=""]:checked) { color: var(--muted); }
   .course .cell-grade { grid-area: grade; }
   .course .cell { display: flex; align-items: center; gap: 6px; }
   .course .mini { display: inline; font-size: .75rem; font-weight: 700; color: var(--muted); min-width: 1.8rem; }
+  .course .cell-grade.is-target .mini { font-size: .66rem; min-width: 0; }
   .course .icon-btn { grid-area: del; }
   .course.elective { padding-top: 12px; }
   .course.elective .name-text { padding-right: 10px; }
