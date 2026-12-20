@@ -28,10 +28,16 @@ const TERMS = Array.from({ length: 8 }, (_, i) => {
 });
 const TERM_BY_KEY = Object.fromEntries(TERMS.map((t) => [t.key, t]));
 
-/** UK'si 1 olan dersler harf notu almaz: yalnızca "Başarılı" girilir ve ortalamaya katılmaz. */
+/**
+ * UK'si 1 olan dersler harf notu almaz: "Başarılı" ya da "Başarısız" seçilir ve ortalamaya katılmaz.
+ * Bu derslerin boş bırakılması hiçbir hesabı ya da koşulu engellemez.
+ */
 const PASS = 'P';
 const PASS_LABEL = 'Başarılı';
+const FAIL = 'X';
+const FAIL_LABEL = 'Başarısız';
 const isPassFail = (course) => Number(course.credit) === 1;
+const passFailDone = (course) => course.grade === PASS || course.grade === FAIL;
 
 const PACKAGES = Array.isArray(window.GANO_PACKAGES) ? window.GANO_PACKAGES : [];
 
@@ -99,7 +105,7 @@ function normalizeState(raw) {
               grade: c.grade == null || dropped.has(String(c.grade)) ? '' : String(c.grade),
               akts: c.akts === '' || c.akts == null ? '' : Number.isFinite(+c.akts) && +c.akts >= 0 ? +c.akts : '',
             };
-            if (isPassFail(course) && course.grade && course.grade !== PASS) {
+            if (isPassFail(course) && course.grade && !passFailDone(course)) {
               course.grade = course.grade === 'FF' || course.grade === 'FD' ? '' : PASS;
             }
             if (c.code) course.code = String(c.code).slice(0, 20); // paket dersleri (görünmez)
@@ -123,6 +129,7 @@ function normalizeState(raw) {
   if (!scale.length) scale = base.scale;
   const target = Number(raw.goal?.target);
   const goal = { target: target > 0 ? target : '' };
+  if (raw.goal?.scope === 'all' || TERM_BY_KEY[raw.goal?.scope]) goal.scope = raw.goal.scope; // Hedef sekmesinde seçilen plan
   return { version: DATA_VERSION, scale, terms, goal };
 }
 
@@ -216,7 +223,7 @@ function compute() {
     let credits = 0, points = 0, graded = 0, allCredits = 0;
     let ects = 0, ectsKnown = false, openElectives = 0;
     const courses = state.terms[t.key]?.courses || [];
-    const entered = courses.filter((c) => (isPassFail(c) ? c.grade === PASS : smap.has(c.grade))).length;
+    const entered = courses.filter((c) => (isPassFail(c) ? passFailDone(c) : smap.has(c.grade))).length;
     for (const c of courses) allCredits += Number(c.credit) > 0 ? Number(c.credit) : 0;
     // Dönem AKTS'si: zorunlu dersler + notu girilmiş ya da "Alıyorum" ile işaretlenmiş seçmeliler
     for (const c of courses) {
@@ -336,8 +343,8 @@ function gradeSelect(value, passFail = false) {
   const sel = el('select', { 'data-f': 'grade', 'aria-label': passFail ? 'Durum' : 'Harf notu' });
   sel.append(el('option', { value: '', text: '—' }));
   if (passFail) {
-    sel.append(el('option', { value: PASS, text: PASS_LABEL, selected: value === PASS }));
-    sel.value = value === PASS ? PASS : '';
+    sel.append(el('option', { value: PASS, text: PASS_LABEL }), el('option', { value: FAIL, text: FAIL_LABEL }));
+    sel.value = value === PASS || value === FAIL ? value : '';
     return sel;
   }
   let found = value === '';
@@ -358,7 +365,7 @@ function hasTarget(c) {
 function courseRow(termKey, c) {
   const target = hasTarget(c);
   const gradeSel = gradeSelect(target ? c.target : c.grade, isPassFail(c));
-  if (target) gradeSel.title = 'Hedef not: değiştirebilirsiniz; “Hedefleri onayla” ile nota dönüşür.';
+  if (target) gradeSel.title = 'Hedef not: değiştirebilirsiniz; “Notları kesinleştir” ile nota dönüşür.';
   const row = el('div', { class: 'course' + (c.elective ? ' elective' : ''), 'data-id': c.id });
   row.append(
     el('div', { class: 'cell-name' }, [
@@ -483,8 +490,47 @@ function renderTerms() {
   refreshStats();
 }
 
+/**
+ * Yarıyıl sonlarındaki birikimli GANO (tekrar alınan derslerde o ana kadarki son not) ve
+ * hedef not aktarılmış yarıyıllarda hedeflerle ulaşılacak DNO / GANO.
+ */
+function termAverages() {
+  const smap = scaleMap();
+  const real = new Map(); // ders -> {credit, point}: o ana kadar alınan son gerçek not
+  const withTargets = new Map(); // aynısı, hedef notlar da not sayılarak
+  const avg = (m) => {
+    let credits = 0, points = 0;
+    for (const v of m.values()) {
+      credits += v.credit;
+      points += v.credit * v.point;
+    }
+    return credits > 0 ? points / credits : null;
+  };
+  const out = {};
+  for (const t of TERMS) {
+    let credits = 0, points = 0, targets = 0;
+    for (const c of state.terms[t.key]?.courses || []) {
+      const key = repeatKey(c) || c.id;
+      let v = gradedValue(c, smap);
+      if (v) {
+        real.set(key, v);
+      } else if (hasTarget(c) && Number(c.credit) > 0) {
+        v = { credit: Number(c.credit), point: smap.get(c.target).point };
+        targets++;
+      }
+      if (!v) continue;
+      withTargets.set(key, v);
+      credits += v.credit;
+      points += v.credit * v.point;
+    }
+    out[t.key] = { targets, cum: avg(real), targetDno: credits > 0 ? points / credits : null, targetCum: avg(withTargets) };
+  }
+  return out;
+}
+
 function refreshStats() {
   const r = compute();
+  const avgs = termAverages();
   updateBackupUi();
 
   // Özet
@@ -495,22 +541,29 @@ function refreshStats() {
     const key = node.dataset.term;
     const s = r.perTerm[key];
     if (!s) continue;
+    // Dönem ortalaması » o yarıyıl sonundaki GANO; hedef not varsa ikisi de hedeflerle (sarı)
+    const a = avgs[key];
+    const viaTargets = a.targets > 0;
+    const dno = viaTargets ? a.targetDno : s.gpa;
+    const cum = viaTargets ? a.targetCum : a.cum;
     const gpaEl = $('.term-gpa', node);
-    gpaEl.textContent = s.gpa == null ? '–' : fmtGpa(s.gpa);
-    gpaEl.className = 'term-gpa ' + (s.gpa == null ? 'none' : gpaClass(s.gpa));
-    gpaEl.title = 'Dönem ortalaması';
+    gpaEl.className = 'term-gpa ' + (dno == null ? 'none' : viaTargets ? 'target' : gpaClass(dno));
+    gpaEl.replaceChildren(el('span', { class: 'term-dno', title: viaTargets ? 'Hedef notlarla dönem ortalaması (DNO)' : 'Dönem ortalaması (DNO)', text: dno == null ? '–' : fmtGpa(dno) }));
+    if (dno != null && cum != null) {
+      gpaEl.append(el('span', { class: 'term-cum', title: viaTargets ? 'Hedef notlarla bu yarıyıl sonundaki GANO' : 'Bu yarıyıl sonundaki GANO' }, [el('span', { class: 'term-arrow', 'aria-hidden': 'true', text: '»' }), fmtGpa(cum)]));
+    }
     renderTermEcts(node, s);
     const targets = (state.terms[key]?.courses || []).filter(hasTarget).length;
     const confirmBtn = $('.confirm-targets', node);
     confirmBtn.hidden = !targets;
-    confirmBtn.textContent = `Hedefleri onayla (${targets})`;
+    confirmBtn.textContent = `Notları kesinleştir (${targets})`;
     $('.clear-targets', node).hidden = !targets;
-    const ungraded = (state.terms[key]?.courses || []).filter((c) => c.elective && !c.grade && !c.taken).length;
-    const pruneBtn = $('.prune-electives', node);
-    pruneBtn.hidden = !ungraded;
-    pruneBtn.textContent = `Alınmayan seçmelileri kaldır (${ungraded})`;
+    const full = s.ectsKnown && s.ects >= TERM_ECTS;
 
     for (const row of node.querySelectorAll('.course')) {
+      // 30 AKTS dolduysa alınmayan seçmeliler yok sayılır ve gri görünür
+      const c = findCourse(key, row.dataset.id);
+      row.classList.toggle('dim', full && !!c && !!c.elective && !c.grade && !c.taken);
       const note = $('.note', row);
       const by = r.superseded.get(row.dataset.id);
       row.classList.toggle('repeated', !!by);
@@ -537,6 +590,9 @@ function refreshStats() {
       );
     }
   }
+
+  // Hedef sekmesinin istediği eksik harf notları (planner.js)
+  if (typeof applyGradeGuide === 'function') applyGradeGuide();
 }
 
 /** Dönem başlığında AKTS durumu ve 30 AKTS kuralı hatırlatması */
@@ -580,25 +636,10 @@ function setupTermEvents() {
       return;
     }
 
-    if (e.target.closest('.prune-electives')) {
-      const before = coursesOf(key).slice();
-      state.terms[key].courses = before.filter((c) => !(c.elective && !c.grade && !c.taken));
-      const n = before.length - state.terms[key].courses.length;
-      save();
-      renderTerms();
-      toast(`${n} seçmeli ders kaldırıldı.`, {
-        label: 'Geri al',
-        run: () => {
-          state.terms[key].courses = before;
-          save();
-          renderTerms();
-        },
-      });
-      return;
-    }
-
     if (e.target.closest('.confirm-targets')) {
-      // Hedef notlar gerçek nota dönüşür
+      // Hedef notlar gerçek nota dönüşür (önce kullanıcıya sorulur)
+      const count = coursesOf(key).filter(hasTarget).length;
+      if (!confirm(`Şu an belirttiğiniz notların transkriptinizde göründüğünden emin misiniz?\n\nOnaylarsanız ${TERM_BY_KEY[key].name} için ${count} hedef not, kesinleşmiş not olarak kaydedilir.`)) return;
       const before = JSON.stringify(state.terms[key].courses);
       let n = 0;
       for (const c of coursesOf(key)) {
@@ -610,7 +651,7 @@ function setupTermEvents() {
       }
       save();
       renderTerms();
-      toast(`${n} hedef, not olarak kaydedildi.`, {
+      toast(`${n} not kesinleştirildi.`, {
         label: 'Geri al',
         run: () => {
           state.terms[key].courses = JSON.parse(before);
@@ -1170,31 +1211,129 @@ function setupPwa() {
     btn.hidden = true;
   });
   window.addEventListener('appinstalled', () => (btn.hidden = true));
+}
 
-  if (!('serviceWorker' in navigator) || location.protocol === 'file:') return;
+/* ================= Güncelleme ================= */
 
-  // Yalnızca kullanıcı "Güncelle"ye bastığında yenile (ilk kurulumdaki devralma sayfayı yenilemesin)
-  let updateRequested = false;
-  let refreshing = false;
-  navigator.serviceWorker.addEventListener('controllerchange', () => {
-    if (!updateRequested || refreshing) return;
-    refreshing = true;
-    location.reload();
-  });
+/*
+ * Yayına alınan sürüm kullanıcıya hemen ulaşır:
+ *  - Açılışta servis çalışanı sayfayı ve dosyaları ağdan tazeler (sw.js).
+ *  - Açık duran sayfa version.json dosyasını izler; sürüm büyüdüyse (ya da site yeniden
+ *    yayınlandıysa) kaldığı yeri saklayıp kendini yeniler.
+ */
+const APP_VERSION = document.querySelector('meta[name="app-version"]')?.content || '';
+const RESUME_KEY = 'gano.resume'; // yenileme öncesi kalınan yer (sekme, kaydırma, açık yarıyıllar)
+const UPDATE_KEY = 'gano.update'; // aynı sürüm için kaç kez yenilendi (sonsuz döngü olmasın)
+const UPDATE_POLL_MS = 15000;
 
+function saveResume() {
+  try {
+    const p = typeof planner !== 'undefined' ? planner : null;
+    sessionStorage.setItem(RESUME_KEY, JSON.stringify({
+      tab: document.querySelector('.tab.active')?.dataset.tab || 'terms',
+      y: window.scrollY,
+      open: [...openTerms],
+      retakes: p ? [...p.retakes] : [],
+      retakeGrade: p ? [...p.retakeGrade] : [],
+    }));
+  } catch { /* oturum deposu kapalıysa yalnızca kalınan yer kaybolur */ }
+}
+
+/** Otomatik yenilemeden sonra kullanıcıyı kaldığı yere döndürür. */
+function restoreResume() {
+  let r = null;
+  try {
+    r = JSON.parse(sessionStorage.getItem(RESUME_KEY) || 'null');
+    sessionStorage.removeItem(RESUME_KEY);
+  } catch { /* yok say */ }
+  if (!r) return;
+  if (Array.isArray(r.open)) {
+    openTerms.clear();
+    for (const k of r.open) if (TERM_BY_KEY[k]) openTerms.add(k);
+  }
+  if (typeof planner !== 'undefined') {
+    for (const id of r.retakes || []) planner.retakes.add(id);
+    for (const [id, g] of r.retakeGrade || []) planner.retakeGrade.set(id, g);
+  }
+  renderTerms();
+  if (r.tab && r.tab !== 'terms') document.querySelector(`.tab[data-tab="${r.tab}"]`)?.click();
+  requestAnimationFrame(() => window.scrollTo(0, r.y || 0));
+  toast('Uygulama güncellendi.');
+}
+
+function setupUpdates() {
+  // İkinci yenileme denemesinde eklenen "?g=" adresten temizlenir
+  if (new URLSearchParams(location.search).has('g')) history.replaceState(null, '', location.pathname + location.hash);
+  const label = $('#appVersion');
+  if (label && APP_VERSION) label.textContent = ` · Sürüm ${APP_VERSION}`;
+  if (location.protocol === 'file:') return;
+
+  let reg = null;
+  let deployedAt = null; // sayfa açıldığında sitenin yayın zamanı (Last-Modified)
+  let checking = false;
+  let lastCheck = 0;
+  let updating = false;
+
+  /** Açık bir pencere (ders ekleme vb.) varsa kapanmasını bekler. */
+  const whenIdle = (fn) => {
+    const dlg = document.querySelector('dialog[open]');
+    if (!dlg) return fn();
+    dlg.addEventListener('close', () => setTimeout(() => whenIdle(fn), 400), { once: true });
+  };
+
+  function update(key) {
+    if (updating) return;
+    updating = true;
+    reg?.update().catch(() => {});
+    let tries = {};
+    try { tries = JSON.parse(sessionStorage.getItem(UPDATE_KEY) || '{}'); } catch { /* yok say */ }
+    const n = tries.key === key ? tries.n : 0;
+    if (n >= 2) {
+      // İki kez yenilendi ama yeni sürüm gelmedi (bağlantı sorunu): kullanıcıya bırak
+      toast('Yeni sürüm hazır.', { label: 'Yenile', sticky: true, run: () => location.reload() });
+      setTimeout(() => (updating = false), 5 * 60 * 1000);
+      return;
+    }
+    whenIdle(() => {
+      try { sessionStorage.setItem(UPDATE_KEY, JSON.stringify({ key, n: n + 1 })); } catch { /* yok say */ }
+      saveResume();
+      if (n === 0) location.reload();
+      else location.replace(`${location.pathname}?g=${encodeURIComponent(key)}${location.hash}`); // önbellekleri atla
+    });
+  }
+
+  async function check() {
+    if (checking || updating || Date.now() - lastCheck < 5000) return;
+    checking = true;
+    lastCheck = Date.now();
+    try {
+      const res = await fetch(`version.json?_=${Math.floor(Date.now() / 10000)}`, { cache: 'no-store' });
+      if (!res.ok) return;
+      const server = String((await res.json()).version ?? '');
+      const modified = Date.parse(res.headers.get('last-modified') || '') || 0;
+      // 1) Sürüm numarası büyüdü
+      const newer = !!server && !!APP_VERSION && server !== APP_VERSION && !(Number(server) < Number(APP_VERSION));
+      // 2) Numara aynı kalsa bile site, sayfa açıldıktan sonra yeniden yayınlandı
+      const redeployed = deployedAt != null && modified > deployedAt;
+      if (deployedAt == null) deployedAt = modified;
+      if (newer) update(`v${server}`);
+      else if (redeployed) update(`m${modified}`);
+    } catch { /* çevrimdışı: sonra yeniden denenir */ } finally {
+      checking = false;
+    }
+  }
+
+  check();
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) check(); });
+  window.addEventListener('focus', check);
+  window.addEventListener('online', check);
+  window.addEventListener('pageshow', (e) => { if (e.persisted) check(); });
+  setInterval(() => { if (!document.hidden) check(); }, UPDATE_POLL_MS);
+
+  if (!('serviceWorker' in navigator)) return;
   window.addEventListener('load', async () => {
     try {
-      const reg = await navigator.serviceWorker.register('sw.js');
-      const offerUpdate = (worker) =>
-        toast('Yeni sürüm hazır.', { label: 'Güncelle', sticky: true, run: () => { updateRequested = true; worker.postMessage('skipWaiting'); } });
-
-      if (reg.waiting && navigator.serviceWorker.controller) offerUpdate(reg.waiting);
-      reg.addEventListener('updatefound', () => {
-        const w = reg.installing;
-        w?.addEventListener('statechange', () => {
-          if (w.state === 'installed' && navigator.serviceWorker.controller) offerUpdate(w);
-        });
-      });
+      reg = await navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' });
     } catch (err) {
       console.warn('Service worker kaydedilemedi', err);
     }
@@ -1217,7 +1356,10 @@ setupSettingsEvents();
 setupBackup();
 setupPackages();
 setupPwa();
+setupUpdates();
 renderAll();
 const openedWithBackup = location.hash.startsWith(LINK_PREFIX);
 importFromHash();
 maybeWelcome(openedWithBackup);
+// planner.js yüklendikten sonra: otomatik yenileme öncesi kalınan yere dön
+document.addEventListener('DOMContentLoaded', restoreResume);

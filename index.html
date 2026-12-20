@@ -6,12 +6,13 @@
   <title>GANO Hesaplayıcı</title>
   <meta name="description" content="Dönem ortalaması (DNO) ve genel ağırlıklı not ortalaması (GANO) hesaplayıcı. Çevrimdışı çalışır, veriler cihazınızda kalır.">
   <meta name="theme-color" content="#f6efe0">
+  <meta name="app-version" content="20">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="GANO">
-  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="styles.css?v=20">
 </head>
 <body>
   <header class="topbar">
@@ -64,7 +65,7 @@
           </div>
           <label class="field">
             <span>Hedef GANO</span>
-            <input type="text" id="goalTarget" inputmode="decimal" placeholder="ör. 3,00" autocomplete="off">
+            <input type="text" id="goalTarget" inputmode="numeric" placeholder="ör. 3,0" autocomplete="off">
           </label>
           <label class="field goal-plan">
             <span>Plan</span>
@@ -78,7 +79,7 @@
 
       <div class="card" id="goalRetakesCard">
         <h2>Yükseltilebilecek dersler</h2>
-        <p class="muted">GANO’nuza en çok katkı yapacak dersler üstte. Notu seçip dersi işaretlerseniz, hedef hesabı o dersin bu notla yükseltildiği varsayımıyla yapılır.</p>
+        <p class="muted">Yükseltmeye alacağınız dersi işaretleyin ve beklediğiniz notu seçin.</p>
         <div id="goalRetakes"></div>
       </div>
     </section>
@@ -141,7 +142,7 @@
       </div>
     </section>
 
-    <footer class="foot muted">Veriler cihazınızda saklanır · Çevrimdışı çalışır</footer>
+    <footer class="foot muted">Veriler cihazınızda saklanır · Çevrimdışı çalışır<span id="appVersion"></span></footer>
   </main>
 
   <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
@@ -214,16 +215,15 @@
         </span>
       </button>
       <div class="term-body" hidden>
+        <p class="term-akts-note" hidden></p>
         <div class="course-head">
           <span>Ders adı</span><span title="Ulusal kredi">UK</span><span>AKTS</span><span>Not</span><span></span>
         </div>
         <div class="courses"></div>
         <div class="term-foot">
-          <p class="term-akts-note" hidden></p>
           <div class="term-actions">
             <button class="btn add-course">+ Ders ekle</button>
-            <button class="btn confirm-targets" hidden>Hedefleri onayla</button>
-            <button class="btn btn-ghost btn-small prune-electives" hidden></button>
+            <button class="btn confirm-targets" hidden>Notları kesinleştir</button>
             <button class="btn btn-ghost btn-small clear-targets" hidden>Hedefleri kaldır</button>
           </div>
         </div>
@@ -231,8 +231,8 @@
     </article>
   </template>
 
-  <script src="packages.js"></script>
-  <script src="app.js"></script>
-  <script src="planner.js"></script>
+  <script src="packages.js?v=20"></script>
+  <script src="app.js?v=20"></script>
+  <script src="planner.js?v=20"></script>
 </body>
 </html>

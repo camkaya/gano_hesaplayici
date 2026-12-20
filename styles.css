@@ -78,7 +78,7 @@ a { color: var(--primary); }
   grid-template-columns: 1fr;
   gap: 8px;
 }
-.summary-main { display: flex; flex-direction: column; }
+.summary-main { display: flex; flex-direction: column; align-items: center; text-align: center; }
 .summary-label { font-size: .85rem; color: #5c708c; font-weight: 600; }
 .summary-value { font-size: 3rem; font-weight: 800; line-height: 1.1; font-variant-numeric: tabular-nums; letter-spacing: -.02em; color: var(--primary-dark); }
 
@@ -204,13 +204,23 @@ a { color: var(--primary); }
 .term-season.bahar { color: #4f8a5c; background: #edf4e8; border-color: #d3e4cc; }
 .term-meta { display: flex; align-items: center; gap: 12px; flex-shrink: 0; }
 .term-gpa {
+  display: inline-flex;
+  align-items: baseline;
+  justify-content: flex-end;
+  gap: 5px;
   font-weight: 800;
   font-variant-numeric: tabular-nums;
   min-width: 3.2em;
-  text-align: right;
   font-size: 1.1rem;
+  white-space: nowrap;
 }
 .term-gpa.none { color: var(--muted); font-weight: 600; font-size: .95rem; }
+/* » işaretinden sonra: o yarıyıl sonundaki (birikimli) GANO */
+.term-cum { display: inline-flex; align-items: baseline; gap: 5px; color: var(--primary-dark); }
+.term-arrow { color: var(--muted); font-weight: 600; }
+/* Hedef notlarla hesaplanan ortalamalar sarı */
+.term-gpa.target { background: #fff1a8; border: 1px solid #ecd36a; border-radius: 8px; padding: 1px 8px; color: #725a00; }
+.term-gpa.target .term-cum, .term-gpa.target .term-arrow { color: inherit; }
 .term-akts {
   font-size: .75rem;
   font-weight: 700;
@@ -223,8 +233,7 @@ a { color: var(--primary); }
 .term-akts.full { color: var(--good); background: #edf4e8; border-color: #d3e4cc; }
 .term-akts.short { color: var(--mid); background: #fbf0dc; border-color: #efdcb6; }
 .term-akts-note {
-  flex-basis: 100%;
-  margin: 0;
+  margin: 0 0 10px;
   font-size: .82rem;
   color: #8a6424;
   background: #fbf0dc;
@@ -243,6 +252,12 @@ a { color: var(--primary); }
   gap: 6px;
   align-items: center;
 }
+/* Eksik harf notu (Hedef sekmesi istiyor): not seçilene kadar kırmızı */
+.course.need-grade .cell-grade:not(.is-target) select { background: #fbe3df; border-color: #cf5b45; color: #8f2f1c; box-shadow: 0 0 0 2px rgba(207, 91, 69, .2); }
+.course.need-grade .cell-grade:not(.is-target) .mini { color: var(--danger); }
+.course.need-grade-now { background: #fdf0ec; border-radius: 12px; box-shadow: 0 0 0 2px #cf5b45, 0 0 0 6px rgba(207, 91, 69, .15); }
+.course .need-hint { grid-column: 1 / -1; font-size: .78rem; font-weight: 600; color: #a8432d; margin: -2px 2px 4px; }
+.btn.confirm-targets.need { box-shadow: 0 0 0 3px rgba(207, 91, 69, .6); }
 /* Hedef not: not kutusunda sarı gösterilir */
 .cell-grade.is-target select { background: #fff1a8; border-color: #ecd36a; color: #725a00; font-weight: 700; }
 .cell-grade.is-target .mini { color: #8a6d00; }
@@ -257,6 +272,9 @@ a { color: var(--primary); }
   padding: 0 2px 6px;
 }
 .course { margin-bottom: 6px; }
+/* 30 AKTS dolduktan sonra alınmayan seçmeliler */
+.course.dim { opacity: .45; }
+.course.dim:hover, .course.dim:focus-within { opacity: .85; }
 .course .cell { display: block; min-width: 0; }
 .cell-name { position: relative; min-width: 0; }
 .name-text {
@@ -374,7 +392,7 @@ select:has(option[value=""]:checked) { color: var(--muted); }
   .course.elective .name-text { padding-right: 10px; }
   .course .num-text { flex: 1; }
   .badge { top: -9px; right: 10px; transform: none; border: 1px solid #cfdcec; }
-  .course .note { margin: 2px 2px 0; }
+  .course .note, .course .need-hint { margin: 2px 2px 0; }
   .term-head { padding: 12px 14px; }
   .term-meta { gap: 8px; }
 }
@@ -514,7 +532,9 @@ select:has(option[value=""]:checked) { color: var(--muted); }
 .goal-form { display: grid; grid-template-columns: minmax(0, 8.5rem) minmax(0, 8.5rem) minmax(0, 1fr); gap: 10px; }
 .goal-current { display: block; font-size: 1.2rem; font-weight: 700; text-align: center; padding: 9px 10px; border-radius: 10px; border: 1px solid transparent; background: var(--blue-wash); color: var(--primary-dark); font-variant-numeric: tabular-nums; line-height: 1.35; }
 .goal-form .field { display: grid; gap: 6px; font-size: .85rem; font-weight: 600; color: var(--muted); }
-#goalTarget { font-size: 1.2rem; font-weight: 700; text-align: center; color: var(--primary-dark); }
+#goalTarget { font-size: 1.2rem; font-weight: 700; text-align: center; color: var(--primary-dark); font-variant-numeric: tabular-nums; }
+#goalTarget.nope { border-color: var(--danger); background: var(--danger-soft); animation: nope .4s; }
+@keyframes nope { 20%, 60% { transform: translateX(-4px); } 40%, 80% { transform: translateX(4px); } }
 .goal-msg { margin: 0 !important; color: var(--muted); }
 
 
@@ -543,15 +563,8 @@ select:has(option[value=""]:checked) { color: var(--muted); }
 .goal-transfer { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--border); }
 .goal-transfer > .btn { background: #f2d65c; border-color: #e2c13f; color: #4d3d00; }
 .goal-transfer > .btn:disabled { background: var(--surface-2); border-color: var(--border); color: var(--muted); cursor: not-allowed; }
-/* Harf notu uyarısı: mavi, çerçeveli düğme (AKTS uyarısından ayırt edilsin) */
-.goal-grades-missing { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; margin: 0 0 12px; font-size: .86rem; color: var(--primary-dark); background: var(--blue-wash); border: 1px solid #cfdcec; border-left: 4px solid var(--primary); border-radius: 10px; padding: 10px 12px; }
-.goal-gate + .goal-grades-missing { margin: 10px 0 0; }
 .goal-transfer p { margin: 8px 0 0 !important; }
-.goal-grades-missing ul { margin: 0; padding-left: 18px; }
-.goal-grades-missing li { margin: 2px 0; }
-.goal-grades-missing .btn { background: #fffdf8; }
 .goal-kind { font-size: .68rem; font-weight: 800; letter-spacing: .05em; text-transform: uppercase; padding: 2px 8px; border-radius: 999px; }
-.goal-grades-missing .goal-kind { background: var(--primary); color: #fffaf0; }
 .goal-gate .goal-kind { background: #c58a2e; color: #fffaf0; }
 .goal-gate .btn { background: #c58a2e; border-color: #b07a22; color: #fffaf0; }
 .goal-gate .btn:hover { background: #b07a22; }
@@ -566,6 +579,16 @@ select:has(option[value=""]:checked) { color: var(--muted); }
 .goal-gate { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; padding: 12px 14px; border-radius: 12px; font-size: .9rem; background: #fbf0dc; border: 1px solid #efdcb6; border-left: 4px solid #c58a2e; color: #7a5720; }
 .goal-gate strong { font-size: 1rem; }
 .goal-gate p { margin: 0 !important; }
+.goal-gate + .goal-gate { margin-top: 10px; }
+.goal-gate ul { margin: 0; padding-left: 18px; }
+.goal-gate li { margin: 2px 0; }
+/* Harf notu kapısı: kırmızı (AKTS kapısı sarı) */
+.goal-gate.grades { background: #fbe9e4; border-color: #efc9bf; border-left-color: #b2563f; color: #7d3423; }
+.goal-gate.grades .goal-kind { background: #b2563f; }
+.goal-gate.grades .btn { background: #b2563f; border-color: #9a4733; }
+.goal-gate.grades .btn:hover { background: #9a4733; }
+.goal-gate-alt { font-size: .82rem; }
+.link-btn { background: none; border: 0; padding: 0; font: inherit; font-weight: 700; color: inherit; text-decoration: underline; cursor: pointer; }
 .goal-assume { font-size: .85rem; padding: 8px 12px; margin: -4px 0 12px; border-radius: 10px; background: #f4f7fb; border: 1px solid #cfdcec; color: var(--primary-dark); }
 .goal-ects { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 12px; margin: 12px 0 0; font-size: .85rem; border: 1px solid; }
 .goal-ects.short { background: #fbf0dc; border-color: #efdcb6; color: #8a6424; }

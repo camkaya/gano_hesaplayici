@@ -14,6 +14,13 @@ const planner = {
   retakeGrade: new Map(), // yükseltme önerisinde seçilen not (ders id -> not id)
 };
 
+/* Eksik harf notları için Dönemler sekmesindeki yönlendirme */
+const guide = {
+  auto: false, // "Eksik notları gir" ile başlatıldı: not seçildikçe sıradaki eksik derse geçilir
+  current: null, // şu an gösterilen eksik dersin id'si
+  had: false, // son denetimde eksik not vardı (bitince haber vermek için)
+};
+
 const SCOPE_ALL = 'all';
 const EPS = 1e-9;
 
@@ -73,7 +80,7 @@ function ectsOnlyCourses(scope) {
     .filter((c) => {
       const credit = Number(c.credit);
       const counts = credit > 0 && !isPassFail(c);
-      const done = isPassFail(c) ? c.grade === PASS : smap.has(c.grade);
+      const done = isPassFail(c) ? passFailDone(c) : smap.has(c.grade);
       return !counts && !done && aktsOf(c) != null;
     })
     .map((c) => ({ id: c.id, key: repeatKey(c) || c.id, name: c.name || 'Adsız ders', term: TERM_BY_KEY[scope], credit: Number(c.credit) || 0, elective: !!c.elective, taken: !!c.taken, akts: aktsOf(c), ectsOnly: true }))
@@ -89,7 +96,7 @@ function planEcts(scope, items, extras) {
     const a = aktsOf(c);
     if (a == null) continue;
     known = true;
-    if (isPassFail(c) ? c.grade === PASS : smap.has(c.grade)) ects += a;
+    if (isPassFail(c) ? passFailDone(c) : smap.has(c.grade)) ects += a;
   }
   for (const i of [...items, ...extras]) {
     if (i.akts == null) continue;
@@ -169,47 +176,129 @@ function firstShortTerm(scope) {
   return null;
 }
 
-/** Önceki yarıyıllarda harf notu girilmemiş dersler: [{term, n}] (boşsa hedefler aktarılabilir) */
-function missingGrades(scope) {
+/**
+ * Planlanan yarıyıldan önceki yarıyıllarda ortalamaya katılan ama harf notu girilmemiş dersler, sırayla.
+ * Bunlar girilmeden hedef hesabı yapılmaz. (Hedef olarak duran not, gerçek not sayılmaz.)
+ */
+function missingGradeCourses(scope) {
   const t = TERM_BY_KEY[scope];
+  if (!t) return [];
   const smap = scaleMap();
   const out = [];
   for (const prev of TERMS.slice(0, TERMS.indexOf(t))) {
-    const courses = state.terms[prev.key]?.courses || [];
-    const n = courses.filter((c) => (!c.elective || c.taken) && !(isPassFail(c) ? c.grade === PASS : smap.has(c.grade))).length;
-    if (n) out.push({ term: prev, n });
+    for (const c of state.terms[prev.key]?.courses || []) {
+      if (!(Number(c.credit) > 0) || isPassFail(c) || smap.has(c.grade)) continue; // ortalamaya katılmıyor ya da notu var
+      if (c.elective && !c.taken) continue; // alınmayan seçmeli
+      out.push({ id: c.id, term: prev, name: c.name || 'Adsız ders', target: hasTarget(c) });
+    }
   }
   return out;
 }
 
-/** Harf notu uyarısı: önceki yarıyıllarda notu girilmemiş ders varsa (yoksa null). Her çizimde yeniden hesaplanır. */
-function gradesWarning(scope) {
-  if (!TERM_BY_KEY[scope]) return null;
-  const missing = missingGrades(scope);
-  if (!missing.length) return null;
-  return el('div', { class: 'goal-grades-missing' }, [
+/** Harf notu kapısı: eksik notlar girilene kadar öneriler gösterilmez. */
+function gradesGate(scope, missing) {
+  const first = missing[0].term;
+  const byTerm = TERMS.map((t) => ({ term: t, list: missing.filter((m) => m.term === t) })).filter((g) => g.list.length);
+  const names = (list) => {
+    const shown = list.slice(0, 3).map((m) => m.name).join(', ');
+    return list.length > 3 ? `${shown} ve ${list.length - 3} ders daha` : shown;
+  };
+  return el('div', { class: 'goal-gate grades' }, [
     el('span', { class: 'goal-kind', text: 'Harf notu eksik' }),
-    el('strong', { text: 'Önceki yarıyıllarda harf notu girilmemiş dersler var. Hedef notları aktarabilmek için bu notları girin.' }),
-    el('ul', {}, missing.map((m) => el('li', { text: `${m.term.name}: ${m.n} dersin notu girilmemiş.` }))),
-    el('button', { class: 'btn btn-ghost btn-small', type: 'button', 'data-act': 'goto-term', 'data-term': missing[0].term.key, text: `${missing[0].term.name} notlarını gir` }),
+    el('strong', { text: 'Önce önceki yarıyılların harf notlarını girin.' }),
+    el('p', { text: `${TERM_BY_KEY[scope].name} için hedef hesabı, önceki yarıyıllarda ortalamaya katılan bütün derslerin harf notu girildiğinde yapılır.` }),
+    el('ul', {}, byTerm.map((g) => el('li', {}, [el('b', { text: `${g.term.name}: ` }), names(g.list)]))),
+    el('button', { class: 'btn', type: 'button', 'data-act': 'fill-grades', text: missing.length > 1 ? `Eksik ${missing.length} notu sırayla gir` : 'Eksik notu gir' }),
+    el('p', { class: 'goal-gate-alt' }, [
+      'Bu notlar henüz belli değilse: ',
+      el('button', { class: 'link-btn', type: 'button', 'data-act': 'plan-term', 'data-term': first.key, text: `${first.name}’ı planla` }),
+    ]),
   ]);
 }
 
 function transferBox(scope, items) {
   const t = TERM_BY_KEY[scope];
   if (!t) return el('p', { class: 'muted small goal-transfer-note', text: 'Hedef notları döneme aktarmak için planda bir yarıyıl seçin.' });
-  const blocked = missingGrades(scope).length > 0;
   return el('div', { class: 'goal-transfer' }, [
-    el('button', { class: 'btn', type: 'button', 'data-act': 'transfer', disabled: blocked || !items.length, text: `Hedef notları ${t.name}’a aktar` }),
-    blocked ? el('p', { class: 'muted small', text: 'Aktarmak için yukarıdaki harf notu uyarısını giderin.' }) : null,
+    el('button', { class: 'btn', type: 'button', 'data-act': 'transfer', disabled: !items.length, text: `Hedef notları ${t.name}’a aktar` }),
   ]);
+}
+
+/* ---- Eksik harf notları: Dönemler sekmesinde kırmızı işaret ve sırayla yönlendirme ---- */
+
+/** "Eksik notları gir": Dönemler'e geçer ve ilk eksik derse götürür. */
+function startGradeGuide() {
+  guide.auto = true;
+  guide.current = null;
+  document.querySelector('.tab[data-tab="terms"]').click();
+  renderTerms(); // refreshStats -> applyGradeGuide ilk eksik dersi gösterir
+}
+
+/** Eksik dersin yarıyılını açar, satırı ekrana getirir ve not kutusuna odaklanır. */
+function showMissingCourse(m) {
+  const node = document.querySelector(`.term[data-term="${m.term.key}"]`);
+  if (!node) return;
+  if (!openTerms.has(m.term.key)) {
+    openTerms.add(m.term.key);
+    $('.term-head', node).setAttribute('aria-expanded', 'true');
+    $('.term-body', node).hidden = false;
+  }
+  const row = node.querySelector(`.course[data-id="${m.id}"]`);
+  if (!row) return;
+  setTimeout(() => {
+    if (!row.isConnected) return;
+    row.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    const target = m.target ? $('.confirm-targets', node) : row.querySelector('[data-f="grade"]');
+    target?.focus({ preventScroll: true });
+  }, 120);
+}
+
+/**
+ * Dönemler sekmesindeki satırları işaretler; app.js her hesaplamada (not değişince, ders silinince…) çağırır.
+ * Eksik notlar kırmızı görünür; yönlendirme açıksa not girildikçe sıradaki eksik derse geçilir.
+ */
+function applyGradeGuide() {
+  // Her çağrıda baştan denetlenir: hedef girilmiş ve plan seçilmişse, önceki yarıyıllardaki her boş not eksiktir
+  const target = goalTarget();
+  const missing = target != null && target <= topPoint() && planner.scope ? missingGradeCourses(planner.scope) : [];
+  const byId = new Map(missing.map((m) => [m.id, m]));
+  const now = guide.auto && missing.length ? missing[0].id : null;
+  for (const row of document.querySelectorAll('#termList .course')) {
+    const m = byId.get(row.dataset.id);
+    const isNow = !!m && m.id === now;
+    row.classList.toggle('need-grade', !!m);
+    row.classList.toggle('need-grade-now', isNow);
+    let hint = row.querySelector('.need-hint');
+    const text = !isNow ? '' : m.target ? 'Hedef not kesinleştirilmemiş: transkriptinizdeki not buysa “Notları kesinleştir”e basın, değilse “—” seçip notu girin.' : `Harf notunu seçin${missing.length > 1 ? ` (kalan ${missing.length} ders)` : ''}.`;
+    if (text) {
+      if (!hint) row.append((hint = el('div', { class: 'need-hint' })));
+      hint.textContent = text;
+    } else {
+      hint?.remove();
+    }
+  }
+  for (const node of document.querySelectorAll('#termList .term')) {
+    $('.confirm-targets', node)?.classList.toggle('need', missing.some((m) => m.target && m.term.key === node.dataset.term));
+  }
+  if (!missing.length) {
+    const finished = guide.had && !$('#tab-terms').hidden;
+    guide.had = guide.auto = false;
+    guide.current = null;
+    if (finished) toast('Eksik harf notu kalmadı.', { label: 'Hedefe dön', sticky: true, run: () => document.querySelector('.tab[data-tab="goal"]').click() });
+    return;
+  }
+  guide.had = true;
+  if (guide.auto && guide.current !== now) {
+    guide.current = now;
+    showMissingCourse(missing[0]);
+  }
 }
 
 /** Plandaki notları ilgili yarıyılın derslerine hedef olarak yazar. */
 function transferTargets() {
   const scope = planner.scope;
   const t = TERM_BY_KEY[scope];
-  if (!t || firstShortTerm(scope) || missingGrades(scope).length) return renderGoal(false); // koşullar artık sağlanmıyorsa aktarma
+  if (!t || firstShortTerm(scope) || missingGradeCourses(scope).length) return renderGoal(false); // koşullar artık sağlanmıyorsa aktarma
   const items = planItems(pendingCourses(scope));
   let n = 0;
   for (const i of items) {
@@ -379,26 +468,33 @@ function renderGoal(replan = true) {
   const max = topPoint();
 
   const retakesCard = $('#goalRetakesCard');
-  if (target == null || target > max) {
-    box.append(el('p', { class: 'goal-msg', text: target == null ? 'Hedeflediğiniz GANO’yu yazın (ör. 3,00).' : `Hedef en fazla ${fmtGpa(max)} olabilir.` }));
+  const valid = target != null && target <= max;
+  // Ön koşullar her çizimde yeniden denetlenir
+  const short = valid ? firstShortTerm(planner.scope) : null;
+  const missing = valid ? missingGradeCourses(planner.scope) : [];
+  applyGradeGuide(); // Dönemler'deki kırmızı işaretler de güncellensin
+
+  if (!valid) {
+    box.append(el('p', { class: 'goal-msg', text: target == null ? 'Hedeflediğiniz GANO’yu yazın (ör. 3,0).' : `Hedef en fazla ${fmtGpa(max)} olabilir.` }));
     retakesCard.hidden = true;
     return;
   }
 
-  // Ön koşul: planlanan yarıyıl ve öncekilerin hepsinde 30 AKTS dolmuş olmalı
-  const short = firstShortTerm(planner.scope);
-  const gradesBox = gradesWarning(planner.scope); // AKTS uyarısından bağımsız, her zaman gösterilir
-  if (short) {
-    const upTo = planner.scope === SCOPE_ALL ? 'bütün yarıyıllarda' : `${TERM_BY_KEY[planner.scope].name}’a kadar her yarıyılda (o yarıyıl dahil)`;
-    box.append(
-      el('div', { class: 'goal-gate' }, [
-        el('span', { class: 'goal-kind', text: 'AKTS eksik' }),
-        el('strong', { text: `Önce ${short.term.name}’ı tamamlayın.` }),
-        el('p', { text: `Hedef hesabı için Dönemler sekmesinde ${upTo} ${TERM_ECTS} AKTS dolmuş olmalı. ${short.term.name}’da ${fmtNum(short.ects)}/${TERM_ECTS} AKTS var; aldığınız seçmelileri “Alıyorum” ile işaretleyin ya da eksik dersleri ekleyin.` }),
-        el('button', { class: 'btn', type: 'button', 'data-act': 'goto-term', 'data-term': short.term.key, text: `${short.term.name}’a git` }),
-      ]),
-    );
-    if (gradesBox) box.append(gradesBox);
+  // Ön koşul 1: planlanan yarıyıl ve öncekilerin hepsinde 30 AKTS dolmuş olmalı
+  // Ön koşul 2: önceki yarıyıllarda ortalamaya katılan her dersin harf notu girilmiş olmalı
+  if (short || missing.length) {
+    if (short) {
+      const upTo = planner.scope === SCOPE_ALL ? 'bütün yarıyıllarda' : `${TERM_BY_KEY[planner.scope].name}’a kadar her yarıyılda (o yarıyıl dahil)`;
+      box.append(
+        el('div', { class: 'goal-gate' }, [
+          el('span', { class: 'goal-kind', text: 'AKTS eksik' }),
+          el('strong', { text: `Önce ${short.term.name}’ı tamamlayın.` }),
+          el('p', { text: `Hedef hesabı için Dönemler sekmesinde ${upTo} ${TERM_ECTS} AKTS dolmuş olmalı. ${short.term.name}’da ${fmtNum(short.ects)}/${TERM_ECTS} AKTS var; aldığınız seçmelileri “Alıyorum” ile işaretleyin ya da eksik dersleri ekleyin.` }),
+          el('button', { class: 'btn', type: 'button', 'data-act': 'goto-term', 'data-term': short.term.key, text: `${short.term.name}’a git` }),
+        ]),
+      );
+    }
+    if (missing.length) box.append(gradesGate(planner.scope, missing));
     retakesCard.hidden = true;
     return;
   }
@@ -424,7 +520,7 @@ function renderGoal(replan = true) {
     const best = (base.points + max * plan.credits) / (base.credits + plan.credits);
     headline.append(
       el('strong', { text: 'Bu derslerle hedefe ulaşılamıyor.' }),
-      el('span', { text: `Hepsinden ${grades[grades.length - 1]?.letter || 'en yüksek not'} alsanız bile GANO’nuz en fazla ${fmtGpa(best)} olur. Aşağıdaki yükseltilebilecek derslerden varsayım ekleyin ya da kapsamı “Kalan bütün dersler” yapın.` }),
+      el('span', { text: `Hepsinden ${grades[grades.length - 1]?.letter || 'en yüksek not'} alsanız bile GANO’nuz en fazla ${fmtGpa(best)} olur. Daha fazla yükseltebilmek için aşağıdaki derslerden yükseltmeye alabileceklerinizi seçin.` }),
     );
   } else if (plan.status === 'easy') {
     const low = grades[0];
@@ -462,7 +558,6 @@ function renderGoal(replan = true) {
     );
   }
   box.append(summary);
-  if (gradesBox) box.append(gradesBox);
   if (assumed.size) {
     const list = counted.filter((c) => assumed.has(c.id));
     box.append(
@@ -563,7 +658,6 @@ function renderRetakes(counted, pending, target) {
       el('div', { class: 'goal-list' }, blocked.map(rowFor)),
     );
   }
-  box.append(el('p', { class: 'muted small', text: 'İşaretlediğiniz dersler seçtiğiniz notla yükseltilmiş varsayılır ve yukarıdaki hedef hesabı buna göre yapılır; birden fazla ders işaretleyebilirsiniz. Bu dersler dönem derslerinize eklenmez. Dersler yalnızca açıldıkları dönemde (Güz/Bahar) tekrar alınabilir; tekrar aldığınızda GANO’ya son notunuz katılır. Dersleri yükseltme kuralları üniversitenize göre değişebilir.' }));
 }
 
 function creditText(p) {
@@ -573,25 +667,128 @@ function creditText(p) {
   ]);
 }
 
+/* ---- Hedef GANO girişi: "x,x" biçimi ---- */
+
+/**
+ * İlk yazılan rakam tam kısım olur ("2" -> 2,0), ikincisi ondalık ("4" -> 2,4);
+ * sonraki rakam yeni bir hedef başlatır ("3" -> 3,0). Hedef en yüksek katsayıyı (4,0) aşamaz.
+ */
+const goalMask = { d1: null, d2: null }; // d2 null: ondalık rakam bekleniyor
+
+function goalMaskText() {
+  return goalMask.d1 == null ? '' : `${goalMask.d1},${goalMask.d2 ?? 0}`;
+}
+
+function goalMaskValue() {
+  return goalMask.d1 == null ? '' : goalMask.d1 + (goalMask.d2 ?? 0) / 10;
+}
+
+function goalMaskLoad() {
+  const t = Number(state.goal?.target);
+  if (!(t > 0)) {
+    goalMask.d1 = goalMask.d2 = null;
+    return;
+  }
+  const tenths = Math.min(Math.round(t * 10), 99);
+  goalMask.d1 = Math.floor(tenths / 10);
+  goalMask.d2 = tenths % 10;
+}
+
+/** Bir rakam yazar; kurala uymuyorsa (ör. 5,0 ya da 4,3) false döner ve hiçbir şey değişmez. */
+function goalMaskType(n) {
+  const cap = Math.min(Math.round(topPoint() * 10), 99) || 40; // 4,0 -> 40
+  const max1 = Math.floor(cap / 10);
+  if (goalMask.d1 == null || goalMask.d2 != null) {
+    if (n > max1) return false;
+    goalMask.d1 = n;
+    goalMask.d2 = null;
+    return true;
+  }
+  if (goalMask.d1 === max1 && n > cap % 10) return false;
+  goalMask.d2 = n;
+  return true;
+}
+
+/** Geri silme: önce ondalık rakam, sonra hedefin tamamı silinir. */
+function goalMaskErase() {
+  if (goalMask.d2 != null) goalMask.d2 = null;
+  else goalMask.d1 = null;
+}
+
 function setupGoal() {
   const tab = $('#tab-goal');
   const target = $('#goalTarget');
-  target.value = state.goal?.target ? String(state.goal.target).replace('.', ',') : '';
+  if (state.goal?.scope) planner.scope = state.goal.scope;
 
-  target.addEventListener('input', () => {
-    const n = parseNum(target.value);
-    const bad = Number.isNaN(n) || (n !== '' && n > topPoint());
-    target.setCustomValidity(bad ? `0 ile ${fmtGpa(topPoint())} arasında bir değer girin` : '');
-    if (Number.isNaN(n)) return;
-    state.goal = { ...(state.goal || {}), target: n };
+  // Eski sürümlerde iki ondalıkla girilmiş hedefler tek ondalığa yuvarlanır
+  goalMaskLoad();
+  if (goalMaskValue() !== (Number(state.goal?.target) > 0 ? Number(state.goal.target) : '')) {
+    state.goal = { ...(state.goal || {}), target: goalMaskValue() };
+    save();
+  }
+
+  const show = () => {
+    target.value = goalMaskText();
+    try { target.setSelectionRange(target.value.length, target.value.length); } catch { /* odak yokken yok sayılır */ }
+  };
+  const commit = () => {
+    state.goal = { ...(state.goal || {}), target: goalMaskValue() };
     save();
     renderGoal(true);
+  };
+  const feed = (text) => {
+    let ok = true;
+    for (const ch of String(text)) if (ch >= '0' && ch <= '9') ok = goalMaskType(Number(ch)) && ok;
+    return ok;
+  };
+  let nopeTimer;
+  const nope = () => {
+    // Kural dışı rakam: kısa bir uyarı
+    toast(`Hedef 0,0 ile ${fmtNum(topPoint() || 4).replace(/^(\d+)$/, '$1,0')} arasında olmalı.`);
+    target.classList.add('nope');
+    clearTimeout(nopeTimer);
+    nopeTimer = setTimeout(() => target.classList.remove('nope'), 450);
+  };
+  show();
+
+  target.addEventListener('beforeinput', (e) => {
+    if (e.isComposing || e.inputType === 'insertCompositionText') return; // iptal edilemez: 'input' olayında düzeltilir
+    e.preventDefault();
+    let ok = true;
+    if (e.inputType.startsWith('delete')) goalMaskErase();
+    else if (e.inputType.startsWith('insert')) ok = feed(e.data ?? e.dataTransfer?.getData('text/plain') ?? '');
+    else return;
+    show();
+    if (!ok) nope();
+    commit();
   });
 
-  $('#goalScope').addEventListener('change', (e) => {
-    planner.scope = e.target.value;
-    renderGoal(true);
+  // beforeinput'un olmadığı ya da iptal edilemediği klavyeler: yazılanı son gösterilenle karşılaştır
+  target.addEventListener('input', () => {
+    const shown = goalMaskText();
+    const raw = target.value;
+    if (raw === shown) return;
+    let ok = true;
+    if (raw.length < shown.length && shown.startsWith(raw)) {
+      goalMaskErase();
+    } else if (raw.startsWith(shown)) {
+      ok = feed(raw.slice(shown.length));
+    } else {
+      goalMask.d1 = goalMask.d2 = null;
+      ok = feed(raw);
+    }
+    show();
+    if (!ok) nope();
+    commit();
   });
+
+  // İmleç hep sonda durur; kutudan çıkınca yazılan hedef tamamlanmış sayılır (sonraki rakam yeni hedef başlatır)
+  target.addEventListener('focus', () => setTimeout(show, 0));
+  target.addEventListener('blur', () => {
+    if (goalMask.d1 != null && goalMask.d2 == null) goalMask.d2 = 0;
+  });
+
+  $('#goalScope').addEventListener('change', (e) => setScope(e.target.value));
 
   tab.addEventListener('change', (e) => {
     const t = e.target;
@@ -607,16 +804,33 @@ function setupGoal() {
 
   tab.addEventListener('click', (e) => {
     if (e.target.closest('[data-act="transfer"]')) transferTargets();
+    if (e.target.closest('[data-act="fill-grades"]')) startGradeGuide();
+    const plan = e.target.closest('[data-act="plan-term"]');
+    if (plan) setScope(plan.dataset.term);
     const go = e.target.closest('[data-act="goto-term"]');
     if (go) goToTerm(go.dataset.term);
   });
 
   document.addEventListener('tabchange', (e) => {
+    if (e.detail !== 'terms') {
+      // Dönemler'den çıkılınca sıralı yönlendirme durur (kırmızı işaretler kalır)
+      guide.auto = false;
+      guide.current = null;
+    }
     if (e.detail === 'goal') {
-      target.value = state.goal?.target ? String(state.goal.target).replace('.', ',') : '';
+      if (goalMaskValue() !== (Number(state.goal?.target) > 0 ? Number(state.goal.target) : '')) goalMaskLoad(); // yedekten geri yükleme vb.
+      show();
       renderGoal(true);
     }
   });
+}
+
+/** Planlanan yarıyılı değiştirir ve seçimi hatırlar. */
+function setScope(value) {
+  planner.scope = value;
+  state.goal = { ...(state.goal || {}), scope: value };
+  save();
+  renderGoal(true);
 }
 
 setupGoal();
